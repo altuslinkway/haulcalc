@@ -7,7 +7,7 @@ import { postJson } from "@/lib/client/api";
 import { sendFeedback, toFeedbackLines } from "@/lib/client/feedback";
 import { saveJob, type SavedJob } from "@/lib/client/jobsStore";
 import { preparePhoto, type Photo } from "@/lib/client/photos";
-import { useSettings } from "@/lib/client/settingsStore";
+import { saveSettings, useSettings } from "@/lib/client/settingsStore";
 import { DEFAULT_DETAILS, TRAILERS } from "@/lib/pricing/defaults";
 import { capacityOf, computeQuote, EIGHTH, LOAD_SIZES, loadPrice } from "@/lib/pricing/engine";
 import { setLoadSize } from "@/lib/pricing/estimate";
@@ -514,22 +514,12 @@ function QuickQuote({
         )}
       </Card>
 
-      <section className="rounded-3xl bg-stone-900 p-5 text-stone-100" aria-live="polite">
-        <p className="text-xs font-bold tracking-[0.12em] text-stone-400 uppercase">Price</p>
-        {empty ? (
+      {empty && (
+        <section className="rounded-3xl bg-stone-900 p-5 text-stone-100">
+          <p className="text-xs font-bold tracking-[0.12em] text-stone-400 uppercase">Price</p>
           <p className="mt-1 text-[15px] text-stone-300">Pick a load size or some items.</p>
-        ) : (
-          <>
-            <p className="mt-1 font-display text-[52px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
-              {moneyRange(quote.total.low, quote.total.high)}
-            </p>
-            <p className="mt-1 text-[15px] text-stone-300">
-              {what[0].toUpperCase() + what.slice(1)}
-              {quote.minimumApplied ? ", your minimum" : ""}
-            </p>
-          </>
-        )}
-      </section>
+        </section>
+      )}
 
       {!empty && (
         <>
@@ -540,6 +530,7 @@ function QuickQuote({
             details={details}
             allowRange={false}
             build={(_, price, __, pct) => buildQuickQuoteMessage(settings, details, what, price, pct)}
+            caption={`${what[0].toUpperCase() + what.slice(1)}${quote.minimumApplied ? ", your minimum" : ""}`}
             onSent={onSent}
           />
           <button type="button" className={`${buttonClass.secondary} w-full`} onClick={onReset}>
@@ -560,17 +551,23 @@ function CopyButton({
   label = "Copy",
   onCopied,
   variant = "primary",
+  icon = false,
+  className,
 }: {
   text: string;
   label?: string;
   onCopied?: () => void;
   variant?: "primary" | "secondary";
+  /** Just a copy icon, for the send bar. */
+  icon?: boolean;
+  className?: string;
 }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className={buttonClass[variant]}
+      aria-label={icon ? (copied ? "Copied" : "Copy the message") : undefined}
+      className={className ?? buttonClass[variant]}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -582,7 +579,22 @@ function CopyButton({
         }
       }}
     >
-      {copied ? "Copied ✓" : label}
+      {icon ? (
+        copied ? (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12l5 5 9-10" />
+          </svg>
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="12" height="12" rx="2" />
+            <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+          </svg>
+        )
+      ) : copied ? (
+        "Copied ✓"
+      ) : (
+        label
+      )}
     </button>
   );
 }
@@ -610,16 +622,67 @@ function PhotoRequest({ settings, phone, onClose }: { settings: Settings; phone:
       <p className="mt-3 ml-auto max-w-[94%] rounded-[22px_22px_6px_22px] bg-accent px-4 py-3 text-[15px] leading-snug whitespace-pre-wrap text-white">
         {message}
       </p>
-      <Link href="/settings" className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-accent-deep">
-        Edit your {settings.standardQuestions.length === 1 ? "question" : "questions"} in My rates
-      </Link>
-      <div className="mt-1 grid grid-cols-2 gap-2">
+      <QuestionsEditor settings={settings} />
+      <div className="mt-3 grid grid-cols-2 gap-2">
         <CopyButton text={message} />
         <a className={buttonClass.secondary} href={smsHref(phone, message)}>
           Text it
         </a>
       </div>
     </section>
+  );
+}
+
+/** The questions that go out with every photo request, editable where they're used. Saved to My rates. */
+function QuestionsEditor({ settings }: { settings: Settings }) {
+  const [draft, setDraft] = useState("");
+  const setQuestions = (standardQuestions: string[]) => saveSettings({ ...settings, standardQuestions });
+  const add = () => {
+    const q = draft.trim();
+    if (!q) return;
+    setQuestions([...settings.standardQuestions, q]);
+    setDraft("");
+  };
+
+  return (
+    <div className="mt-4 rounded-2xl border border-stone-200 px-3.5 py-2">
+      <h3 className="pt-1 font-display text-lg font-bold">Questions for every customer</h3>
+      <ul className="divide-y divide-stone-100">
+        {settings.standardQuestions.map((q, i) => (
+          <li key={`${q}-${i}`} className="flex min-h-11 items-center justify-between gap-2 text-sm text-stone-800">
+            <span className="py-2">{q}</span>
+            <button
+              type="button"
+              aria-label={`Remove question: ${q}`}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-500 active:bg-stone-100"
+              onClick={() => setQuestions(settings.standardQuestions.filter((_, j) => j !== i))}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="flex gap-2 py-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          className="w-full min-w-0 rounded-xl border border-stone-300 px-3 py-2.5 text-base focus:border-stone-900 focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          placeholder="Add a question"
+          aria-label="Add a question"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" className={`${buttonClass.secondary} py-2`} disabled={!draft.trim()}>
+          Add
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -878,11 +941,15 @@ function CostRow({ label, value }: { label: string; value: { low: number; high: 
   );
 }
 
+/** Keeps the send bar just above the bottom tab bar, safe area included. */
+const ABOVE_TAB_BAR = { bottom: "calc(max(env(safe-area-inset-bottom), 12px) + 68px)" };
+
 function SendQuote({
   quote,
   details,
   allowRange,
   build,
+  caption,
   onSent,
 }: {
   quote: Quote;
@@ -891,6 +958,8 @@ function SendQuote({
   allowRange: boolean;
   /** The text for a style and price, given the quote after any discount and the discount %. */
   build: (style: QuoteStyle, price: number, offer: Quote, discountPct: number) => string;
+  /** Under the price in the quick-quote bar. */
+  caption?: string;
   onSent: (sentPrice: number | null, total: Range) => void;
 }) {
   const [style, setStyle] = useState<QuoteStyle>(allowRange ? "range" : "single");
@@ -908,54 +977,92 @@ function SendQuote({
   const message = edit?.base === generated ? edit.text : generated;
   const sent = () => onSent(style === "single" ? singlePrice : null, offer.total);
   const name = details.customerName.trim();
+  const textLabel = name && details.customerPhone.trim() ? `Text quote to ${name}` : "Text the quote";
+  const sendIcon = (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12l16-8-6 16-3-7-7-1z" />
+    </svg>
+  );
 
   return (
-    <Card title="Send the quote" subtitle="Edit anything before sending. Sent quotes are saved under Jobs.">
-      <div className="space-y-3">
-        {allowRange && (
+    <>
+      <Card title="The message" subtitle="Edit anything before sending. Sent quotes are saved under Jobs.">
+        <div className="space-y-3">
+          <div className={`grid gap-3 ${style === "single" ? "grid-cols-[1fr_7.5rem]" : "grid-cols-1"}`}>
+            {style === "single" && (
+              <NumberField label="Price to quote" prefix="$" value={singlePrice} onChange={setPrice} inputMode="numeric" />
+            )}
+            <NumberField
+              label="Discount"
+              suffix="%"
+              value={discount}
+              format={(n) => (n > 0 ? String(n) : "")}
+              onChange={(n) => {
+                setDiscount(n);
+                setPrice(null);
+              }}
+              inputMode="numeric"
+              hint={style === "single" ? undefined : "Optional, like 10% for a repeat customer"}
+            />
+          </div>
+          {pct > 0 && (
+            <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent-deep">
+              {pct}% off: {moneyRange(offer.total.low, offer.total.high)} instead of {moneyRange(quote.total.low, quote.total.high)}
+            </p>
+          )}
+          <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={8} />
+        </div>
+      </Card>
+
+      {allowRange ? (
+        <div className="sticky z-10 space-y-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-[0_-8px_28px_rgba(15,22,35,0.14)]" style={ABOVE_TAB_BAR}>
           <Segmented
             label="Quote style"
             value={style}
             onChange={setStyle}
             options={[
-              { value: "range", label: "Price range" },
-              { value: "single", label: "Single price" },
+              { value: "range", label: "Send the range" },
+              { value: "single", label: "Send one price" },
             ]}
           />
-        )}
-        <div className={`grid gap-3 ${style === "single" ? "grid-cols-[1fr_7.5rem]" : "grid-cols-1"}`}>
-          {style === "single" && (
-            <NumberField label="Price to quote" prefix="$" value={singlePrice} onChange={setPrice} inputMode="numeric" />
-          )}
-          <NumberField
-            label="Discount"
-            suffix="%"
-            value={discount}
-            format={(n) => (n > 0 ? String(n) : "")}
-            onChange={(n) => {
-              setDiscount(n);
-              setPrice(null);
-            }}
-            inputMode="numeric"
-            hint={style === "single" ? undefined : "Optional, like 10% for a repeat customer"}
-          />
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <a className={`${buttonClass.primary} min-h-14 text-[17px]`} href={smsHref(details.customerPhone, message)} onClick={sent}>
+              {sendIcon}
+              {textLabel}
+            </a>
+            <CopyButton
+              text={message}
+              onCopied={sent}
+              icon
+              className="flex min-h-14 w-14 items-center justify-center rounded-[14px] border-[1.5px] border-stone-900 bg-white text-stone-900 active:bg-stone-100"
+            />
+          </div>
         </div>
-        {pct > 0 && (
-          <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent-deep">
-            {pct}% off: {moneyRange(offer.total.low, offer.total.high)} instead of {moneyRange(quote.total.low, quote.total.high)}
-          </p>
-        )}
-        <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={8} />
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <a className={buttonClass.primary} href={smsHref(details.customerPhone, message)} onClick={sent}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 12l16-8-6 16-3-7-7-1z" />
-            </svg>
-            {name && details.customerPhone.trim() ? `Text it to ${name}` : "Text it"}
-          </a>
-          <CopyButton text={message} onCopied={sent} variant="secondary" />
+      ) : (
+        <div
+          className="sticky z-10 flex items-center justify-between gap-3 rounded-3xl bg-stone-900 py-3 pr-3 pl-4 text-stone-100 shadow-[0_-8px_28px_rgba(15,22,35,0.25)]"
+          style={ABOVE_TAB_BAR}
+          aria-live="polite"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-[0.12em] text-stone-400 uppercase">Price</p>
+            <p className="font-display text-[34px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{money(singlePrice)}</p>
+            {caption && <p className="truncate text-[13px] text-stone-300">{pct > 0 ? `${pct}% off. ${caption}` : caption}</p>}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <a className={`${buttonClass.primary} min-h-14 px-4`} href={smsHref(details.customerPhone, message)} onClick={sent}>
+              {sendIcon}
+              Text it
+            </a>
+            <CopyButton
+              text={message}
+              onCopied={sent}
+              icon
+              className="flex min-h-14 w-12 items-center justify-center rounded-[14px] border border-stone-600 bg-stone-800 text-stone-100 active:bg-stone-700"
+            />
+          </div>
         </div>
-      </div>
-    </Card>
+      )}
+    </>
   );
 }
