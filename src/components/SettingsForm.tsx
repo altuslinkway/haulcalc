@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { MAX_RATE_CARD_PHOTOS } from "@/lib/ai/limits";
 import type { RateCard } from "@/lib/ai/schemas";
@@ -11,8 +12,9 @@ import { backupFileName, makeBackup, parseBackup } from "@/lib/jobs/backup";
 import { DEFAULT_SETTINGS, TRAILERS } from "@/lib/pricing/defaults";
 import { LOAD_SIZES } from "@/lib/pricing/engine";
 import { applyRateCard, freshId } from "@/lib/pricing/rateCard";
+import { CONTACT_EMAIL } from "@/lib/site";
 import type { Settings, TrailerPreset } from "@/lib/pricing/types";
-import { buttonClass, Card, money, NumberField, PageTitle, Select, Stepper, TextField, Toggle } from "./ui";
+import { buttonClass, inputClass, linkClass, money, NumberField, PageTitle, Section, Select, Stepper, TextField, Toggle } from "./ui";
 
 type Update = (fn: (draft: Settings) => void) => void;
 
@@ -31,12 +33,15 @@ export function SettingsForm() {
   const { extras, costs } = settings;
 
   return (
-    <div className="space-y-4">
-      <PageTitle eyebrow="Saved on this phone" title="My rates." />
+    <div className="space-y-6">
+      <div>
+        <PageTitle title="My rates" />
+        <p className="mt-1 text-sm text-stone-500">Saved on this phone as you type.</p>
+      </div>
 
       <RateCardImport settings={settings} />
 
-      <Card title="Load prices" subtitle="What you charge for part of your trailer. Sizes in between are priced in between.">
+      <Section title="Load prices" subtitle="What you charge for part of your trailer. Sizes in between are priced in between.">
         <div className="grid grid-cols-2 gap-2.5">
           {LOAD_SIZES.map((size) => (
             <NumberField
@@ -50,7 +55,7 @@ export function SettingsForm() {
           ))}
         </div>
         {LOAD_SIZES.some((size, i) => i > 0 && settings.loadPrices[size.key] < settings.loadPrices[LOAD_SIZES[i - 1].key]) && (
-          <p className="mt-2 rounded-xl bg-[#fff1d6] px-3 py-2 text-sm text-[#4d3300]">
+          <p className="mt-2 rounded-md border border-warn-line bg-warn-soft px-3 py-2 text-[15px] text-warn">
             A bigger load is priced lower than a smaller one. Quotes use the higher price until you fix it.
           </p>
         )}
@@ -94,11 +99,11 @@ export function SettingsForm() {
             </div>
           )}
         </div>
-      </Card>
+      </Section>
 
       <FlatItems settings={settings} update={update} />
 
-      <Card title="Extra charges" subtitle="Added to the price when they apply.">
+      <Section title="Extra charges" subtitle="Added to the price when they apply.">
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             label="Free travel"
@@ -134,9 +139,9 @@ export function SettingsForm() {
         <p className="mt-2 text-xs text-stone-500">
           Heavy loads are concrete, dirt, shingles and the like. Normal junk weight is included in your load prices.
         </p>
-      </Card>
+      </Section>
 
-      <Card title="Your costs" subtitle="Rough numbers, so each quote shows what you'd keep.">
+      <Section title="Your costs" subtitle="Rough numbers, so each quote shows what you'd keep.">
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             label="Dump fee, per ton"
@@ -168,9 +173,9 @@ export function SettingsForm() {
             />
           </div>
         )}
-      </Card>
+      </Section>
 
-      <Card>
+      <Section>
         <ListEditor
           title="Questions for every customer"
           subtitle="Sent with every photo request (Ask for photos on the Quote screen)."
@@ -178,9 +183,9 @@ export function SettingsForm() {
           placeholder="Add a question"
           onChange={(items) => update((s) => void (s.standardQuestions = items))}
         />
-      </Card>
+      </Section>
 
-      <Card title="After the job" subtitle="Goes in the thank-you text you send when a job's done.">
+      <Section title="After the job" subtitle="Goes in the thank-you text you send when a job's done.">
         <div className="space-y-3">
           <TextField
             label="How customers can pay you"
@@ -196,18 +201,18 @@ export function SettingsForm() {
             onChange={(v) => update((s) => void (s.reviewLink = v))}
           />
         </div>
-      </Card>
+      </Section>
 
       <Backup />
 
-      <details className="group rounded-[20px] border border-stone-200 bg-white">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-display text-xl font-bold">
+      <details className="group border-y-2 border-stone-900">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between font-display text-xl font-bold">
           More settings
-          <span aria-hidden className="text-stone-500 transition group-open:rotate-180">
-            ▾
-          </span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="transition group-open:rotate-180" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
         </summary>
-        <div className="space-y-6 border-t border-stone-100 p-4">
+        <div className="space-y-6 pt-1 pb-5">
           <TextField
             label="Business name"
             hint="Used to sign the quotes you text customers."
@@ -237,6 +242,20 @@ export function SettingsForm() {
           </button>
         </div>
       </details>
+
+      <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-stone-600">
+        <Link href="/privacy" className="underline underline-offset-2">
+          Privacy
+        </Link>
+        <Link href="/terms" className="underline underline-offset-2">
+          Terms
+        </Link>
+        {CONTACT_EMAIL && (
+          <a href={`mailto:${CONTACT_EMAIL}?subject=HaulCalc%20feedback`} className="underline underline-offset-2">
+            Send feedback
+          </a>
+        )}
+      </p>
     </div>
   );
 }
@@ -273,7 +292,7 @@ function Backup() {
   }
 
   return (
-    <Card title="Back up your data" subtitle="Your rates and jobs are saved on this phone only. Save a copy to move phones or start fresh.">
+    <Section title="Back up your data" subtitle="Your rates and jobs are saved on this phone only. Save a copy to move phones or start fresh.">
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className={buttonClass.secondary} onClick={download}>
           Save a backup
@@ -284,7 +303,7 @@ function Backup() {
       </div>
       <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={(e) => restore(e.target.files)} />
       {note && <p className={`mt-2 text-sm ${note.ok ? "text-[#14532d]" : "text-red-700"}`}>{note.text}</p>}
-    </Card>
+    </Section>
   );
 }
 
@@ -301,7 +320,7 @@ function FlatItems({ settings, update }: { settings: Settings; update: Update })
   };
 
   return (
-    <Card title="Flat-rate items" subtitle="One set price whatever the load, like $50 for a TV. Their space isn't charged again.">
+    <Section title="Flat-rate items" subtitle="One set price whatever the load, like $50 for a TV. Their space isn't charged again.">
       <ul className="space-y-2">
         {settings.flatItems.map((item, i) => (
           <li key={item.id} className="flex items-center gap-2">
@@ -325,7 +344,7 @@ function FlatItems({ settings, update }: { settings: Settings; update: Update })
             <button
               type="button"
               aria-label={`Remove ${item.name || "item"}`}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-stone-500 active:bg-stone-100"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-stone-500 active:bg-stone-100"
               onClick={() => update((s) => void s.flatItems.splice(i, 1))}
             >
               ✕
@@ -334,21 +353,21 @@ function FlatItems({ settings, update }: { settings: Settings; update: Update })
         ))}
       </ul>
       <form
-        className="mt-3 flex items-center gap-2 border-t border-stone-100 pt-3"
+        className="mt-3 flex items-center gap-2 border-t border-stone-200 pt-3"
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
         <input
-          className="w-full min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 text-base focus:border-stone-900 focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className={`${inputClass} flex-1`}
           placeholder="New item, like batteries"
           aria-label="New item name"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="w-20 shrink-0 rounded-xl border border-stone-300 px-3 py-2.5 text-base focus:border-stone-900 focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className={`${inputClass} !w-20 shrink-0`}
           placeholder="$"
           aria-label="New item price"
           inputMode="decimal"
@@ -359,7 +378,7 @@ function FlatItems({ settings, update }: { settings: Settings; update: Update })
           Add
         </button>
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -368,7 +387,7 @@ function Learning({ settings, update }: { settings: Settings; update: Update }) 
     <div>
       <h3 className="font-display text-lg font-bold">Getting smarter</h3>
       <p className="text-sm text-stone-500">Every corrected quote and rated job makes estimates better, for you and every owner.</p>
-      <div className="mt-1 divide-y divide-stone-100">
+      <div className="mt-1 divide-y divide-stone-200">
         <Toggle
           label="Share my corrections"
           hint="Item types, sizes and how jobs turned out. Never photos, names, addresses or prices."
@@ -386,7 +405,7 @@ function Learning({ settings, update }: { settings: Settings; update: Update }) 
         {settings.calibrationPct === null ? (
           <p className="text-sm text-stone-600">
             No correction of your own.{" "}
-            <button type="button" className="min-h-11 font-bold text-accent-deep" onClick={() => update((s) => void (s.calibrationPct = 0))}>
+            <button type="button" className={`min-h-11 ${linkClass}`} onClick={() => update((s) => void (s.calibrationPct = 0))}>
               Set my own
             </button>
           </p>
@@ -401,7 +420,7 @@ function Learning({ settings, update }: { settings: Settings; update: Update }) 
               onChange={(v) => update((s) => void (s.calibrationPct = v))}
               hint="+10 means your jobs run 10% bigger than the AI guesses. Jobs suggests one once you've rated a few."
             />
-            <button type="button" className="min-h-11 text-sm font-bold text-accent-deep" onClick={() => update((s) => void (s.calibrationPct = null))}>
+            <button type="button" className={`min-h-11 text-sm ${linkClass}`} onClick={() => update((s) => void (s.calibrationPct = null))}>
               Clear it
             </button>
           </div>
@@ -442,21 +461,21 @@ function ListEditor({
     <div>
       <h3 className="font-display text-lg font-bold">{title}</h3>
       <p className="mb-2 text-sm text-stone-500">{subtitle}</p>
-      <ul className={chips ? "flex flex-wrap gap-2" : "divide-y divide-stone-100"}>
+      <ul className={chips ? "flex flex-wrap gap-1.5" : "divide-y divide-stone-200"}>
         {items.map((item, i) => (
           <li
             key={`${item}-${i}`}
             className={
               chips
-                ? "flex items-center gap-1 rounded-full bg-red-50 py-1 pr-1 pl-3 text-sm text-red-900"
-                : "flex items-start justify-between gap-3 py-2 text-sm text-stone-800"
+                ? "flex items-center gap-0.5 rounded-md border border-stone-300 py-0.5 pr-0.5 pl-2.5 text-[15px] text-stone-800"
+                : "flex items-center justify-between gap-3 py-1.5 text-[15px] text-stone-800"
             }
           >
             {item}
             <button
               type="button"
               aria-label={`Remove ${item}`}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-stone-500 active:bg-stone-100"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-stone-500 active:bg-stone-100"
               onClick={() => onChange(items.filter((_, j) => j !== i))}
             >
               ✕
@@ -472,7 +491,7 @@ function ListEditor({
         }}
       >
         <input
-          className="w-full min-w-0 rounded-xl border border-stone-300 px-3 py-2.5 text-base focus:border-stone-900 focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className={inputClass}
           placeholder={placeholder}
           aria-label={placeholder}
           value={draft}
@@ -517,20 +536,20 @@ function RateCardImport({ settings }: { settings: Settings }) {
     : null;
 
   return (
-    <section className="rounded-3xl bg-stone-900 p-4 text-stone-100">
-      <h2 className="font-display text-[22px] leading-tight font-extrabold">Have a rate card?</h2>
-      <p className="mt-0.5 mb-3 text-sm text-stone-300">
-        Snap your price sheet, trailer sign or flyer. You check everything before it&apos;s saved.
+    <section className="rounded-md border-[1.5px] border-dashed border-stone-500 p-4">
+      <h2 className="font-display text-xl leading-tight font-bold">Have a rate card?</h2>
+      <p className="mt-0.5 mb-3 text-[15px] text-stone-600">
+        Snap your price sheet, trailer sign or flyer and we&apos;ll fill your prices in. You check them before anything is saved.
       </p>
       <button type="button" className={`${buttonClass.primary} w-full`} disabled={busy} onClick={() => fileInput.current?.click()}>
         {busy ? "Reading your rate card…" : "Upload rate card photos"}
       </button>
       <input ref={fileInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => read(e.target.files)} />
-      {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
 
       {card && next && onCard && (
-        <div className="mt-4 space-y-3 rounded-2xl bg-white p-3 text-sm text-stone-900">
-          <p className="font-semibold">Here&apos;s what I found:</p>
+        <div className="mt-4 space-y-3 border-t-2 border-stone-900 pt-3 text-[15px] text-stone-900">
+          <p className="font-display text-lg font-bold">From your card</p>
           <ul className="space-y-0.5">
             {LOAD_SIZES.map((size) => (
               <li key={size.key} className="flex justify-between gap-2">
@@ -547,7 +566,7 @@ function RateCardImport({ settings }: { settings: Settings }) {
             </li>
           </ul>
           {card.items.length > 0 && (
-            <ul className="space-y-0.5 border-t border-stone-100 pt-2">
+            <ul className="space-y-0.5 border-t border-stone-200 pt-2">
               {next.flatItems.map((i) => (
                 <li key={i.id} className="flex justify-between gap-2">
                   <span>{i.name}</span>

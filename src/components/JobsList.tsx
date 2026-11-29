@@ -21,7 +21,7 @@ import { categoryById } from "@/lib/pricing/categories";
 import { calibrate, MIN_JOBS_FOR_CALIBRATION } from "@/lib/pricing/calibration";
 import { buildThankYouMessage, smsHref } from "@/lib/pricing/message";
 import type { Settings } from "@/lib/pricing/types";
-import { buttonClass, Card, money, moneyRange, NumberField, PageTitle } from "./ui";
+import { buttonClass, linkClass, money, moneyRange, NumberField, PageTitle, Section, Tag } from "./ui";
 
 /** Save the outcome and, if this job was shared, add it to what all owners' quotes learn from. */
 function logOutcome(job: SavedJob, outcome: JobOutcome, patch: Partial<SavedJob>) {
@@ -51,13 +51,14 @@ export function JobsList() {
   const finishingJob = jobs.find((j) => j.id === finishing);
 
   return (
-    <div className="space-y-4">
-      <PageTitle eyebrow="Quotes you've sent" title="Jobs." />
+    <div className="space-y-6">
+      <PageTitle title="Jobs" />
 
       <MoneyHero jobs={jobs} />
 
+      <div>
       {jobs.length > 0 && (
-        <div role="tablist" aria-label="Show" className="flex gap-2 overflow-x-auto pb-0.5">
+        <div role="tablist" aria-label="Show" className="flex gap-5 border-b-2 border-stone-900">
           {FILTERS.map((f) => {
             const count = f.value === "all" ? jobs.length : jobs.filter((j) => j.status === f.value).length;
             return (
@@ -67,11 +68,11 @@ export function JobsList() {
                 role="tab"
                 aria-selected={filter === f.value}
                 onClick={() => setFilter(f.value)}
-                className={`min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold ${
-                  filter === f.value ? "bg-stone-900 text-stone-100" : "border border-stone-300 bg-white text-stone-700"
+                className={`-mb-0.5 min-h-11 border-b-[4px] font-display text-[17px] font-bold ${
+                  filter === f.value ? "border-accent text-stone-900" : "border-transparent text-stone-500"
                 }`}
               >
-                {f.label} <span className="tabular-nums opacity-70">{count}</span>
+                {f.label} <span className="font-sans text-[13px] font-semibold text-stone-500 tabular-nums">{count}</span>
               </button>
             );
           })}
@@ -79,18 +80,19 @@ export function JobsList() {
       )}
 
       {jobs.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">
-          Quotes show up here when you text or copy them. Mark them booked and done to see what you make each month.
+        <p className="rounded-md border-[1.5px] border-dashed border-stone-400 px-4 py-6 text-center text-[15px] text-stone-600">
+          No quotes yet. They show up here when you text or copy one. Mark them booked, then done, to see what you make each month.
         </p>
       ) : shown.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">Nothing here right now.</p>
+        <p className="py-6 text-center text-[15px] text-stone-500">Nothing here right now.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-stone-200 border-b border-stone-200">
           {shown.map((job) => (
             <JobCard key={job.id} job={job} settings={settings} onFinish={() => setFinishing(job.id)} />
           ))}
         </ul>
       )}
+      </div>
 
       <YourAccuracy jobs={jobs} settings={settings} />
       <NetworkLearning settings={settings} />
@@ -110,15 +112,15 @@ function useThisMonth(): string | null {
 function MoneyHero({ jobs }: { jobs: SavedJob[] }) {
   const current = useThisMonth();
   const [picked, setPicked] = useState<string | null>(null);
-  if (!current) return <section className="h-[244px] rounded-3xl bg-stone-900" aria-hidden />;
+  if (!current) return <section className="h-[236px] rounded-md bg-accent" aria-hidden />;
   const month = picked ?? current;
   const setMonth = setPicked;
   const months = monthsWithJobs(jobs, current);
   const sum = summarizeMonth(jobs, month);
-  const arrow = "flex h-11 w-11 items-center justify-center rounded-xl border border-stone-700 disabled:opacity-30";
+  const arrow = "flex h-11 w-11 items-center justify-center rounded-md border border-white/60 active:bg-white/15 disabled:opacity-35";
 
   return (
-    <section className="rounded-3xl bg-stone-900 p-5 text-stone-100" aria-label="Money made">
+    <section className="rounded-md bg-accent p-5 text-white" aria-label="Money made">
       <div className="flex items-center justify-between">
         <button
           type="button"
@@ -131,42 +133,42 @@ function MoneyHero({ jobs }: { jobs: SavedJob[] }) {
             <path d="M15 6l-6 6 6 6" />
           </svg>
         </button>
-        <p className="text-xs font-bold tracking-[0.12em] text-stone-400 uppercase">{monthName(month)}</p>
+        <p className="font-display text-lg font-bold">{monthName(month)}</p>
         <button type="button" aria-label="Next month" className={arrow} disabled={month >= current} onClick={() => setMonth(shiftMonth(month, 1))}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 6l6 6-6 6" />
           </svg>
         </button>
       </div>
-      <div className="mt-2 text-center">
+      <div className="mt-3 text-center">
         <p className="font-display text-[56px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{money(sum.made)}</p>
-        <p className="mt-1 text-[15px] text-stone-300">
+        <p className="mt-1.5 text-[15px] text-white/90">
           {sum.jobs === 0 ? "No jobs marked done yet" : `made from ${sum.jobs} job${sum.jobs === 1 ? "" : "s"}`}
         </p>
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <dl className="mt-4 grid grid-cols-3 divide-x divide-white/30 border-t border-white/30 pt-3 text-center">
         <Stat label="You kept" value={money(sum.kept)} />
         <Stat label="Dump fees" value={money(sum.dumpFees)} />
-        <Stat label={sum.bookedJobs === 1 ? "1 booked" : `${sum.bookedJobs} booked`} value={money(sum.booked)} accent />
-      </div>
+        <Stat label={sum.bookedJobs === 1 ? "1 booked" : `${sum.bookedJobs} booked`} value={money(sum.booked)} />
+      </dl>
     </section>
   );
 }
 
-function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl bg-stone-800 px-3 py-2.5">
-      <p className="text-xs text-stone-400">{label}</p>
-      <p className={`text-lg font-extrabold tabular-nums ${accent ? "text-accent-bright" : ""}`}>{value}</p>
+    <div className="px-2">
+      <dt className="text-[13px] text-white/85">{label}</dt>
+      <dd className="font-display text-[22px] leading-tight font-bold tabular-nums">{value}</dd>
     </div>
   );
 }
 
-const STATUS: Record<JobStatus, { label: string; className: string }> = {
-  quoted: { label: "Quoted", className: "bg-stone-200 text-stone-800" },
-  booked: { label: "Booked", className: "border border-accent-line bg-accent-soft text-accent-deep" },
-  done: { label: "Done", className: "bg-[#e8f5ec] text-[#14532d]" },
-  lost: { label: "Didn't book", className: "bg-stone-100 text-stone-500" },
+const STATUS: Record<JobStatus, { label: string; tone: "neutral" | "accent" | "good" | "muted" }> = {
+  quoted: { label: "Quoted", tone: "neutral" },
+  booked: { label: "Booked", tone: "accent" },
+  done: { label: "Done", tone: "good" },
+  lost: { label: "Didn't book", tone: "muted" },
 };
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -184,31 +186,31 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
         ? `Booked for ${dayDate(job.jobDate)}`
         : `Quoted ${shortDate(job.createdAt)}`;
   const thanks = buildThankYouMessage(settings, job.customerName, jobRevenue(job), job.paidWith !== null && job.paidWith !== "unpaid");
-  const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-stone-900 px-3 text-sm font-bold text-stone-100";
-  const secondary = "inline-flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-700";
+  const primary = "inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-3 font-display text-base font-bold text-white active:bg-accent-deep";
+  const secondary = "inline-flex min-h-11 items-center justify-center rounded-md border-[1.5px] border-stone-900 bg-white px-3 font-display text-base font-bold text-stone-900 active:bg-stone-100";
 
   return (
-    <li className={`rounded-[20px] border border-stone-200 bg-white p-4 ${job.status === "lost" ? "opacity-70" : ""}`}>
+    <li className={`py-4 ${job.status === "lost" ? "opacity-60" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-base font-bold text-stone-900">{job.customerName || "Customer"}</p>
-          <p className="line-clamp-2 text-[13px] text-stone-500">{job.summary}</p>
-          <p className="mt-0.5 text-[13px] text-stone-600">{when}</p>
+          <p className="font-display text-lg leading-tight font-bold text-stone-900">{job.customerName || "Customer"}</p>
+          <p className="mt-0.5 line-clamp-2 text-sm text-stone-600">{job.summary}</p>
+          <p className="mt-0.5 text-sm text-stone-500">{when}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <p className="text-base font-extrabold tabular-nums">{price}</p>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${status.className}`}>{status.label}</span>
+          <p className="font-display text-lg leading-tight font-bold tabular-nums">{price}</p>
+          <Tag tone={status.tone}>{status.label}</Tag>
         </div>
       </div>
 
       {job.status === "booked" && (
-        <label className="mt-3 flex items-center justify-between gap-3 text-sm font-semibold text-stone-700">
+        <label className="mt-3 flex items-center justify-between gap-3 text-[15px] font-semibold text-stone-800">
           Job day
           <input
             type="date"
             value={job.jobDate ?? ""}
             onChange={(e) => updateJob(job.id, { jobDate: e.target.value || null })}
-            className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 text-base text-stone-900"
+            className="min-h-11 rounded-md border border-stone-400 bg-white px-3 text-base text-stone-900"
           />
         </label>
       )}
@@ -264,7 +266,7 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
         <button
           type="button"
           aria-label={`Delete ${job.customerName || "this"} job`}
-          className="flex min-h-11 w-11 items-center justify-center rounded-xl text-stone-500 active:bg-stone-100"
+          className="flex min-h-11 w-11 items-center justify-center rounded-md text-stone-500 active:bg-stone-100"
           onClick={() => {
             if (window.confirm("Delete this job?")) deleteJob(job.id);
           }}
@@ -314,7 +316,7 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
   }
 
   const chip = (on: boolean) =>
-    `min-h-12 rounded-xl px-1 text-sm font-bold ${on ? "bg-stone-900 text-stone-100" : "border border-stone-300 bg-stone-50 text-stone-700"}`;
+    `min-h-12 rounded-md px-1 font-display text-base font-bold ${on ? "bg-stone-900 text-white" : "border border-stone-400 bg-white text-stone-800"}`;
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/50" onClick={onClose}>
@@ -322,16 +324,13 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label={`Job done: ${job.customerName || "customer"}`}
-        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[28px] bg-white px-4 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-lg bg-white px-4 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-stone-300" aria-hidden />
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold tracking-[0.12em] text-stone-500 uppercase">Job done</p>
-            <h2 className="font-display text-[30px] leading-none font-extrabold">{job.customerName || "Customer"}</h2>
-          </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-xl bg-stone-100">
+          <h2 className="font-display text-[28px] leading-none font-extrabold">Job done: {job.customerName || "customer"}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="-mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md active:bg-stone-100">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
@@ -350,7 +349,7 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
           />
 
           <div>
-            <p className="mb-1.5 text-sm font-semibold text-stone-700">Paid with</p>
+            <p className="mb-1.5 text-[13px] font-semibold text-stone-700">Paid with</p>
             <div role="radiogroup" aria-label="Paid with" className="grid grid-cols-4 gap-1.5">
               {PAID_WITH.map((p) => (
                 <button key={p.value} type="button" role="radio" aria-checked={paidWith === p.value} onClick={() => setPaidWith(p.value)} className={chip(paidWith === p.value)}>
@@ -371,7 +370,7 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
 
           {job.source === "photos" && (
             <div>
-              <p className="mb-1.5 text-sm font-semibold text-stone-700">How big was it, compared to the quote?</p>
+              <p className="mb-1.5 text-[13px] font-semibold text-stone-700">How big was it, compared to the quote?</p>
               <div role="radiogroup" aria-label="Size compared to the quote" className="grid grid-cols-3 gap-1.5">
                 {SIZE_RATINGS.map((r) => (
                   <button key={r.value} type="button" role="radio" aria-checked={rating === r.value} onClick={() => setRating(r.value)} className={chip(rating === r.value)}>
@@ -410,9 +409,9 @@ function YourAccuracy({ jobs, settings }: { jobs: SavedJob[]; settings: Settings
   if (own.jobs === 0 && current === null) return null;
 
   return (
-    <Card title="Your estimates">
+    <Section title="Your estimates">
       {own.jobs > 0 && (
-        <div className="space-y-2 text-sm text-stone-700">
+        <div className="space-y-2 text-[15px] text-stone-700">
           <p>
             {own.jobs} finished job{own.jobs > 1 ? "s" : ""} rated.
             {own.suggestedPct === null
@@ -433,12 +432,12 @@ function YourAccuracy({ jobs, settings }: { jobs: SavedJob[]; settings: Settings
         <p className={`text-xs text-stone-500 ${own.jobs > 0 ? "mt-2" : ""}`}>
           Applying your own {current > 0 ? "+" : ""}
           {current}% correction to new quotes.{" "}
-          <button type="button" className="font-bold text-accent-deep" onClick={() => setCalibration(null)}>
+          <button type="button" className={linkClass} onClick={() => setCalibration(null)}>
             Use what all owners have learned instead
           </button>
         </p>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -462,16 +461,16 @@ function NetworkLearning({ settings }: { settings: Settings }) {
   const confirmed = model.items.length - corrected.length;
   const scopeLabel = { few_items: "Single items", single_area: "One room or pile", multi_area: "Multi-room cleanouts" };
   return (
-    <Card
+    <Section
       title="Learning from all owners"
       subtitle={`${plural(model.jobs, "quote")} from ${plural(model.owners, "owner")} so far.`}
     >
-      <div className="space-y-3 text-sm text-stone-700">
+      <div className="space-y-3 text-[15px] text-stone-700">
         {model.items.length > 0 && (
           <div>
-            <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">Item sizes owners corrected</p>
+            <p className="text-[13px] font-semibold text-stone-500">Item sizes owners corrected</p>
             {corrected.length > 0 ? (
-              <ul className="mt-1 divide-y divide-stone-100">
+              <ul className="mt-1 divide-y divide-stone-200">
                 {corrected.slice(0, 8).map((i) => (
                   <li key={i.category} className="flex justify-between gap-3 py-1.5">
                     <span>{categoryById(i.category).label}</span>
@@ -494,8 +493,8 @@ function NetworkLearning({ settings }: { settings: Settings }) {
         )}
         {scopes.length > 0 && (
           <div>
-            <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">Whole-job correction</p>
-            <ul className="mt-1 divide-y divide-stone-100">
+            <p className="text-[13px] font-semibold text-stone-500">Whole-job correction</p>
+            <ul className="mt-1 divide-y divide-stone-200">
               {scopes.map(([scope, c]) => (
                 <li key={scope} className="flex justify-between gap-3 py-1.5">
                   <span>{scopeLabel[scope as keyof typeof scopeLabel]}</span>
@@ -514,7 +513,7 @@ function NetworkLearning({ settings }: { settings: Settings }) {
             : "You've turned this off in My rates, so your quotes don't use it."}
         </p>
       </div>
-    </Card>
+    </Section>
   );
 }
 

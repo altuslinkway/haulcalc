@@ -1,475 +1,278 @@
+import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { Logo } from "@/components/AppShell";
+import { SITE_WIDTH, SiteFooter, SiteHeader } from "@/components/site";
+import { buttonClass, linkClass } from "@/components/styles";
+import { DEMO_ESTIMATE } from "@/lib/ai/demo";
+import { money, moneyRange } from "@/lib/format";
+import { DEFAULT_DETAILS, DEFAULT_SETTINGS } from "@/lib/pricing/defaults";
+import { computeQuote } from "@/lib/pricing/engine";
+import { buildQuoteMessage } from "@/lib/pricing/message";
+import jobsShot from "../../../public/shots/jobs.png";
+import quickShot from "../../../public/shots/quick.png";
+import quoteShot from "../../../public/shots/quote.png";
 
 // The public website. Everything links into the app at /quote.
 
-const Check = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M5 12l5 5L20 7" />
-  </svg>
-);
-
-const Arrow = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M5 12h14M13 6l6 6-6 6" />
-  </svg>
-);
-
-const Icon = ({ children, size = 26 }: { children: ReactNode; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {children}
-  </svg>
-);
-
-const Eyebrow = ({ children, dark = false }: { children: ReactNode; dark?: boolean }) => (
-  <span className={`text-sm font-bold tracking-[0.08em] uppercase ${dark ? "text-stone-400" : "text-stone-500"}`}>{children}</span>
-);
-
-const H2 = ({ id, children }: { id: string; children: ReactNode }) => (
-  <h2 id={id} className="m-0 font-display text-[clamp(34px,4.5vw,56px)] leading-none font-bold tracking-[-0.015em]">
-    {children}
-  </h2>
-);
+// The example job is priced by the real engine on the starter rates, so the
+// numbers and the text on this page are exactly what the app produces.
+const example = (() => {
+  const details = { ...DEFAULT_DETAILS, customerName: "Dana", distanceMiles: 30 };
+  const quote = computeQuote(DEFAULT_SETTINGS, DEMO_ESTIMATE, details);
+  return { quote, message: buildQuoteMessage(DEFAULT_SETTINGS, DEMO_ESTIMATE, details, quote, "range") };
+})();
 
 const steps = [
   {
-    n: "01",
-    title: "Drop in their photos",
-    text: "Add the pictures your customer texted. HaulCalc lists every item, how much trailer space it takes, how heavy it is, and anything you won't haul.",
-    icon: (
-      <>
-        <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-        <circle cx="12" cy="13" r="3.5" />
-      </>
-    ),
+    title: "Add the photos",
+    text: "Drop in the pictures your customer sent. No photos yet? There's a ready-made text asking for the right shots, with your own questions on it.",
   },
   {
-    n: "02",
-    title: "Fix anything in a tap",
-    text: "Wrong size? Missed the dresser? Change it, add it, or move a fridge to its flat rate. The price updates as you go.",
-    icon: (
-      <>
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-        <circle cx="16" cy="7" r="2" />
-        <circle cx="10" cy="17" r="2" />
-      </>
-    ),
+    title: "Check the price",
+    text: "You get a price range built from your load prices and flat-rate items. If the size looks off, tap 1/4, 1/2, 3/4 or Full and it reprices.",
   },
   {
-    n: "03",
-    title: "Send the price",
-    text: "A ready-made text with the price, what's included and what to set aside. Edit it if you like, then send it from your own phone.",
-    icon: <path d="M4 12l16-8-6 16-3-7-7-1z" />,
-    accent: true,
+    title: "Text it back",
+    text: "The quote is written for you: the price, what's included and anything you won't take. Change what you like and send it from your own number.",
   },
 ];
 
-const features = [
+const whatsInIt = [
   {
-    title: "Your rate card, imported",
-    text: "Snap a photo of your price sheet or trailer sign. Your four load prices, flat-rate items and no-go list fill themselves in for you to check.",
-    icon: (
-      <>
-        <rect x="4" y="3" width="16" height="18" rx="2" />
-        <path d="M8 8h8M8 12h8M8 16h5" />
-      </>
-    ),
+    title: "Your prices",
+    text: "Four load prices, a minimum, and a flat price for anything you like: $50 for a TV, $170 for a fridge. Snap a photo of your rate card and they fill themselves in.",
   },
   {
-    title: "Flat rates, never double charged",
-    text: "Set your own: $50 for a TV, $170 for a fridge. They're charged on top of the load, and their space is never billed twice.",
-    icon: (
-      <>
-        <rect x="6" y="3" width="12" height="18" rx="2" />
-        <path d="M6 10h12M9 6.5v1M9 13v3" />
-      </>
-    ),
+    title: "A range that holds up",
+    text: "Quotes leave room for what the photos don't show, so the price you text is a price you can stand behind at the door.",
   },
   {
-    title: "Know what you made",
-    text: "Mark a job booked, then done. HaulCalc adds up what you made each month and what you kept after dump fees and gas.",
-    icon: <path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" />,
+    title: "What you'd keep",
+    text: "Every quote shows what's left after dump fees, gas and helper pay, before you send it.",
   },
   {
-    title: "On the phone? Quick quote",
-    text: "No photos needed. Tap the load size and the items, and your price is ready to text while they're still on the line.",
-    icon: (
-      <>
-        <rect x="5" y="3" width="14" height="18" rx="2" />
-        <path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2" />
-      </>
-    ),
+    title: "Curbside and discounts",
+    text: "One switch takes your curbside discount off when they bring it to the curb. Add a percent off for a repeat customer.",
   },
   {
-    title: "Ranges that hold up on site",
-    text: "Quotes lean toward what the photos can't show, so the price you text is the price you charge, with no awkward surprises at the door.",
-    icon: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+    title: "Thank-you texts",
+    text: "When the job's done, one tap sends the total, how to pay you and your review link.",
   },
   {
-    title: "Gets smarter every job",
-    text: "One tap after each job tells HaulCalc how big it really was. Estimates improve for you, and for every hauler using it.",
-    icon: <path d="M4 17l5-5 4 4 7-8M15 8h5v5" />,
-    dark: true,
+    title: "It learns from your jobs",
+    text: "After a job, say whether the load ran bigger or smaller than quoted. That feedback corrects later estimates.",
   },
 ];
 
-const breakdown = [
-  { label: "3/4 load", detail: "8.6–10.4 yd³, with room for what the photos don't show", amount: "$490 – $575" },
-  { label: "Refrigerator", detail: "$170 each", amount: "$170" },
-  { label: "Mattress ×2", detail: "$60 each", amount: "$120" },
-];
-
-const ratings = ["Much smaller", "Smaller", "About right", "Bigger", "Much bigger"];
-
-const faqs = [
+const questions = [
   {
-    q: "Does the AI decide my prices?",
-    a: "No. It only sizes up the job: what's there, how much space and how heavy. Your load prices, flat-rate items and extra charges set every price, the same way every time.",
+    q: "Does the AI set my prices?",
+    a: "No. It only sizes up the job from the photos: what's there and how much room it takes. Your load prices and flat-rate items set the price, the same way every time.",
   },
   {
-    q: "What if the photos miss something?",
-    a: "Quotes come as a range that leans up for what isn't in the picture, and the message says you'll confirm the final price on site before you start.",
+    q: "How accurate is it?",
+    a: "It's an estimate from photos, so treat it as a second opinion. Quotes come as a range that leaves room for what the pictures don't show, and you can fix the size in one tap. Always confirm the price on site before you start.",
+  },
+  {
+    q: "What does it cost?",
+    a: "It's free. Photo quotes have a daily limit to keep the running costs under control. Quick quotes have no limit.",
   },
   {
     q: "Do my customers need to download anything?",
-    a: "No. They text you photos like they already do, and you send back a normal text message.",
+    a: "No. They text you photos like they already do, and you text back a normal message.",
+  },
+  {
+    q: "Where does my information go?",
+    a: "Your rates, jobs and customer names stay on your phone. Photos are sent to our AI provider to be sized up, and we don't keep them. The privacy page has the details.",
   },
   {
     q: "I don't have a rate card. Can I still use it?",
-    a: "Yes. It starts with typical prices from independent haulers' published rates. Change any of them as you go.",
-  },
-  {
-    q: "What gets shared when it learns?",
-    a: "Item types, sizes, weights and how jobs turned out. Never photos, names, addresses or prices. You can turn sharing off any time.",
+    a: "Yes. It starts you on typical prices from independent haulers' published rates. Change any of them in My rates.",
   },
 ];
 
-const primaryButton =
-  "inline-flex min-h-14 items-center gap-2.5 rounded-[14px] bg-accent px-6 text-[17px] font-extrabold text-white no-underline hover:brightness-110";
+const H2 = "font-display text-[clamp(28px,4vw,40px)] leading-[1.05] font-extrabold tracking-[-0.01em]";
+
+/** A real screenshot of the app, shown at phone size. */
+function Shot({ src, alt, preload = false }: { src: StaticImageData; alt: string; preload?: boolean }) {
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      preload={preload}
+      sizes="(min-width: 768px) 340px, 82vw"
+      className="mx-auto h-auto w-full max-w-[340px] rounded-lg border border-stone-300 shadow-[0_18px_40px_rgba(20,23,28,0.14)]"
+    />
+  );
+}
 
 export default function HomePage() {
+  const { quote, message } = example;
+
   return (
-    <div className="overflow-x-hidden bg-stone-100 text-stone-900">
-      <header className="border-b border-stone-200">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-          <Link href="/" className="flex min-h-11 items-center text-stone-900 no-underline">
-            <Logo />
-          </Link>
-          <nav aria-label="Main" className="flex flex-wrap gap-7 text-[15px] font-medium">
-            <a href="#how" className="hover:text-stone-600">How it works</a>
-            <a href="#features" className="hover:text-stone-600">Features</a>
-            <a href="#smarter" className="hover:text-stone-600">Gets smarter</a>
-            <a href="#faq" className="hover:text-stone-600">FAQ</a>
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/quote" className="inline-flex min-h-11 items-center rounded-xl bg-stone-900 px-[18px] text-[15px] font-bold text-stone-100">
-              Open the app
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
 
-      <section aria-labelledby="hero-title" className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 pt-[72px] pb-24">
-        <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-7">
-          <span className="self-start rounded-full border border-stone-300 bg-white px-3.5 py-1.5 text-sm font-semibold">
-            For independent junk haulers
-          </span>
-          <h1 id="hero-title" className="m-0 font-display text-[clamp(48px,7vw,92px)] leading-[0.95] font-bold tracking-[-0.015em]">
-            Photos in.
-            <br />
-            Price out.
-          </h1>
-          <p className="m-0 max-w-[34em] text-xl leading-normal text-stone-600">
-            Your customer texts a few pictures. HaulCalc sizes up the load, prices it on your rates, and writes the text back. You
-            check it, tap send, and the quote is out in minutes, not an hour.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/quote" className={primaryButton}>
-              Try it free
-              <Arrow />
-            </Link>
-            <a href="#how" className="inline-flex min-h-14 items-center rounded-[14px] border-[1.5px] border-stone-900 px-6 text-[17px] font-bold">
-              See how it works
-            </a>
-          </div>
-          <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2.5 p-0 text-[15px] font-medium text-stone-700">
-            {["Uses your rate card", "Tracks what you make", "Your customers need no app"].map((t) => (
-              <li key={t} className="flex items-center gap-2">
-                <Check />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="flex min-w-0 flex-[0_1_400px] justify-center">
-          <div className="w-full max-w-[380px] rounded-[44px] bg-stone-900 p-3 shadow-[0_40px_80px_-30px_rgba(17,20,19,0.45)]">
-            <div className="flex flex-col gap-3 rounded-[34px] bg-stone-100 px-4 pt-5 pb-4">
-              <div className="flex flex-col gap-1.5 rounded-[22px] bg-stone-900 p-[18px] text-stone-100">
-                <div className="flex items-center justify-between text-[13px] text-stone-400">
-                  <span>Quote for Dana</span>
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-bold text-stone-900">Medium confidence</span>
-                </div>
-                <div className="text-[34px] font-bold tracking-tight tabular-nums">$780 – $865</div>
-                <div className="text-[13px] text-stone-400">3/4 load, or quote one price: $825</div>
-                <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-stone-700" aria-hidden="true">
-                  <div className="absolute inset-y-0 left-0 w-[94%] bg-accent/45" />
-                  <div className="absolute inset-y-0 left-0 w-[82%] bg-accent" />
-                </div>
-                <div className="text-xs text-stone-400">Trailer 82% to 94% full</div>
-              </div>
-              <div className="rounded-[18px] border border-stone-200 bg-white px-3.5 py-1.5">
-                <div className="pt-2 pb-1 text-[11px] font-bold tracking-[0.08em] text-stone-500 uppercase">In the load</div>
-                {["Sectional sofa", "14× Boxes and bags", "Garage clutter"].map((item) => (
-                  <div key={item} className="border-b border-stone-100 py-2 text-[15px] last:border-b-0">
-                    {item}
-                  </div>
-                ))}
-                <div className="border-t border-stone-100 pt-2.5 pb-1 text-[11px] font-bold tracking-[0.08em] text-stone-500 uppercase">
-                  Flat-rate items
-                </div>
-                {[
-                  ["2× Mattress", "$120"],
-                  ["Refrigerator", "$170"],
-                ].map(([item, price]) => (
-                  <div key={item} className="flex justify-between border-b border-stone-100 py-2 text-[15px] last:border-b-0">
-                    <span>{item}</span>
-                    <span className="font-semibold tabular-nums">{price}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-extrabold text-white">
-                <Icon size={18}>
-                  <path d="M4 12l16-8-6 16-3-7-7-1z" />
-                </Icon>
-                Text quote to Dana
-              </div>
+      <main className="flex-1">
+        <section className={`${SITE_WIDTH} grid items-center gap-10 pt-10 pb-16 md:grid-cols-[1.15fr_0.85fr] md:pt-16`}>
+          <div>
+            <h1 className="font-display text-[clamp(40px,6.4vw,68px)] leading-[0.98] font-extrabold tracking-[-0.02em] text-balance">
+              Price junk jobs from the photos customers text you
+            </h1>
+            <p className="mt-5 max-w-[34em] text-lg leading-relaxed text-stone-700">
+              Add the photos and HaulCalc sizes up the load, prices it from your own rates and writes the text back. You check it
+              and hit send.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link href="/quote" className={`${buttonClass.primary} min-h-14 px-7 text-xl`}>
+                Price a job
+              </Link>
+              <a href="#how" className={linkClass}>
+                See how it works
+              </a>
             </div>
+            <p className="mt-4 text-[15px] text-stone-600">Free. Runs in your phone&apos;s browser. No account, nothing to install.</p>
           </div>
-        </div>
-      </section>
+          <Shot
+            src={quoteShot}
+            alt="The HaulCalc quote screen: a price range of $705 to $810 for a garage cleanout, with buttons to change the load size and text the quote."
+            preload
+          />
+        </section>
 
-      <section id="how" aria-labelledby="how-title" className="border-y border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-12 px-6 py-24">
-          <div className="flex max-w-[720px] flex-col gap-3.5">
-            <Eyebrow>How it works</Eyebrow>
-            <H2 id="how-title">Three taps from their text to your price.</H2>
+        <section id="how" className={`${SITE_WIDTH} scroll-mt-4`}>
+          <div className="border-t-2 border-stone-900 pt-6 pb-14">
+            <h2 className={H2}>How it works</h2>
+            <ol className="mt-6 grid gap-x-10 gap-y-8 md:grid-cols-3">
+              {steps.map((s, i) => (
+                <li key={s.title}>
+                  <span className="font-display text-[44px] leading-none font-extrabold text-accent" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-2 font-display text-2xl font-bold">{s.title}</h3>
+                  <p className="mt-1.5 text-[17px] leading-relaxed text-stone-700">{s.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5">
-            {steps.map((s) => (
-              <div key={s.n} className="flex flex-col gap-4 rounded-3xl border border-stone-200 bg-stone-100 p-7">
-                <span className="text-[15px] font-semibold text-stone-500 tabular-nums">{s.n}</span>
-                <div
-                  className={`flex h-[52px] w-[52px] items-center justify-center rounded-[14px] ${
-                    s.accent ? "bg-accent text-white" : "bg-stone-900 text-stone-100"
-                  }`}
-                >
-                  <Icon>{s.icon}</Icon>
-                </div>
-                <h3 className="m-0 font-display text-2xl font-bold">{s.title}</h3>
-                <p className="m-0 text-base leading-relaxed text-stone-600">{s.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="features" aria-labelledby="features-title" className="mx-auto flex max-w-[1200px] flex-col gap-12 px-6 py-24">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="flex max-w-[680px] flex-col gap-3.5">
-            <Eyebrow>Features</Eyebrow>
-            <H2 id="features-title">The AI sizes the job. Your numbers set the price.</H2>
-          </div>
-          <p className="m-0 max-w-[26em] text-[17px] leading-relaxed text-stone-600">
-            The same job always prices the same way, because the math is yours: four load prices, your flat-rate items, a
-            minimum and a few extras.
-          </p>
-        </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
-          {features.map((f) => (
-            <div
-              key={f.title}
-              className={`flex flex-col gap-3 rounded-3xl p-7 ${
-                f.dark ? "bg-stone-900 text-stone-100" : "border border-stone-200 bg-white"
-              }`}
-            >
-              <Icon size={28}>{f.icon}</Icon>
-              <h3 className="m-0 font-display text-[21px] font-bold">{f.title}</h3>
-              <p className={`m-0 text-base leading-relaxed ${f.dark ? "text-stone-300" : "text-stone-600"}`}>{f.text}</p>
+        <section className={SITE_WIDTH}>
+          <div className="grid items-center gap-8 border-t-2 border-stone-900 py-12 md:grid-cols-2 md:gap-14">
+            <div>
+              <h2 className={H2}>On the phone with a customer? Quick quote</h2>
+              <p className="mt-3 max-w-[32em] text-[17px] leading-relaxed text-stone-700">
+                Skip the photos. Tap the load size, add items like a TV or a fridge, and the price is ready while they&apos;re still
+                on the line.
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="example-title" className="bg-stone-900 text-stone-100">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-12 px-6 py-24">
-          <div className="flex max-w-[720px] flex-col gap-3.5">
-            <Eyebrow dark>An example job</Eyebrow>
-            <H2 id="example-title">Every dollar explained. Every text written for you.</H2>
+            <Shot
+              src={quickShot}
+              alt="Quick quote: load sizes from 1/8 to Full with their prices, counters for flat-rate items, and a price of $480 ready to text."
+            />
           </div>
-          <div className="flex flex-wrap items-stretch gap-6">
-            <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-1 rounded-3xl bg-white p-7 text-stone-900">
-              <div className="flex items-baseline justify-between gap-3 pb-3.5">
-                <h3 className="m-0 font-display text-xl font-bold">Price breakdown</h3>
-                <span className="text-sm text-stone-500">Garage cleanout</span>
-              </div>
-              {breakdown.map((b) => (
-                <div key={b.label} className="flex justify-between gap-4 border-t border-stone-100 py-3">
-                  <div>
-                    <div className="text-base font-semibold">{b.label}</div>
-                    <div className="text-[13px] text-stone-500">{b.detail}</div>
-                  </div>
-                  <span className="text-base whitespace-nowrap tabular-nums">{b.amount}</span>
+          <div className="grid items-center gap-8 border-t-2 border-stone-900 py-12 md:grid-cols-2 md:gap-14">
+            <div className="md:order-2">
+              <h2 className={H2}>See what you made this month</h2>
+              <p className="mt-3 max-w-[32em] text-[17px] leading-relaxed text-stone-700">
+                Mark a quote booked, then done, and enter what you charged. HaulCalc adds up the month and what you kept after dump
+                fees, gas and helper pay.
+              </p>
+            </div>
+            <Shot
+              src={jobsShot}
+              alt="The Jobs screen: money made this month, what you kept, dump fees and booked work, above a list of quoted, booked and finished jobs."
+            />
+          </div>
+        </section>
+
+        <section id="whats-in-it" className={`${SITE_WIDTH} scroll-mt-4`}>
+          <div className="border-t-2 border-stone-900 pt-6 pb-14">
+            <h2 className={H2}>What&apos;s in it</h2>
+            <dl className="mt-4 grid gap-x-14 md:grid-cols-2">
+              {whatsInIt.map((f) => (
+                <div key={f.title} className="border-b border-stone-200 py-4">
+                  <dt className="font-display text-xl font-bold">{f.title}</dt>
+                  <dd className="mt-1 text-[17px] leading-relaxed text-stone-700">{f.text}</dd>
                 </div>
               ))}
-              <div className="flex justify-between gap-4 border-t-2 border-stone-900 pt-4 pb-2 text-lg font-extrabold">
-                <span>Total</span>
-                <span className="tabular-nums">$780 – $865</span>
-              </div>
-              <div className="mt-3 flex flex-wrap justify-between gap-3 rounded-2xl bg-stone-100 p-4">
-                {[
-                  ["Dump, gas and helper", "$150 – $170"],
-                  ["You keep", "$630 – $695"],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <div className="text-[13px] text-stone-500">{label}</div>
-                    <div className="text-[17px] font-bold tabular-nums">{value}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-4 rounded-3xl border border-stone-700 p-7">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-700 font-bold">D</span>
-                <div>
-                  <div className="font-bold">Dana</div>
-                  <div className="text-[13px] text-stone-400">Text message</div>
-                </div>
-              </div>
-              <div className="max-w-[80%] self-start rounded-[20px_20px_20px_6px] bg-stone-700 px-4 py-3 text-[15px] leading-snug">
-                Hi! Can you take everything in the garage? Pics attached.
-              </div>
-              <div className="flex max-w-[88%] flex-col gap-2.5 self-end rounded-[20px_20px_6px_20px] bg-accent px-4 py-3.5 text-[15px] leading-normal text-white">
-                <span>Hi Dana! This is [your business]. Thanks for sending the photos.</span>
-                <span>
-                  Based on what we can see (about a 3/4 load), your price is $780–$865, including labor, loading, hauling and
-                  disposal.
-                </span>
-                <span>Heads up: we can&apos;t take the two paint cans, so please set those aside.</span>
-                <span>We&apos;ll confirm the final price on site before we start. Want to get on the schedule?</span>
-              </div>
-            </div>
+            </dl>
+            <p className="mt-6 max-w-[40em] text-[17px] leading-relaxed text-stone-700">
+              <strong className="text-stone-900">It&apos;s a calculator, not office software.</strong> No scheduling, invoices or
+              card payments. HaulCalc does one job: it gets a price you trust out the door fast.
+            </p>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="smarter" aria-labelledby="smarter-title" className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-6 py-24">
-        <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-6">
-          <Eyebrow>Gets smarter</Eyebrow>
-          <H2 id="smarter-title">Every job makes the next quote closer.</H2>
-          <ol className="m-0 flex list-none flex-col gap-5 p-0">
-            {[
-              ["You fix a size, it's noted", "Whatever you change before sending is kept next to what the AI guessed."],
-              ["One tap after the job", "Bigger, smaller, or about right. That's all it asks."],
-              ["Everyone's quotes improve", "Once several haulers agree, HaulCalc teaches the AI the real sizes and adjusts future ranges."],
-            ].map(([title, text], i) => (
-              <li key={title} className="flex gap-4">
-                <span
-                  className={`flex h-8 w-8 flex-none items-center justify-center rounded-full text-sm font-bold tabular-nums ${
-                    i === 2 ? "bg-accent text-white" : "bg-stone-900 text-stone-100"
-                  }`}
-                >
-                  {i + 1}
-                </span>
-                <div>
-                  <div className="text-lg font-bold">{title}</div>
-                  <div className="text-base leading-relaxed text-stone-600">{text}</div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="m-0 text-sm leading-normal text-stone-500">
-            Only item types, sizes, weights and ratings are shared. Never photos, names, addresses or prices, and you can switch it
-            off.
-          </p>
-        </div>
-        <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-4">
-          <div className="flex flex-col gap-3.5 rounded-3xl border border-stone-200 bg-white p-6">
-            <div className="flex justify-between gap-3">
+        <section className={SITE_WIDTH}>
+          <div className="border-t-2 border-stone-900 pt-6 pb-14">
+            <h2 className={H2}>One job, start to finish</h2>
+            <p className="mt-2 max-w-[40em] text-[17px] leading-relaxed text-stone-700">
+              A garage cleanout on the starter prices, 30 miles out. This is the breakdown you see and the text it writes.
+            </p>
+            <div className="mt-6 grid gap-10 md:grid-cols-2 md:gap-14">
               <div>
-                <div className="font-bold">Dana&apos;s garage cleanout</div>
-                <div className="text-sm text-stone-500">Quoted $780 – $865</div>
+                <ul>
+                  {quote.lines.map((l) => (
+                    <li key={l.label} className="flex justify-between gap-4 border-b border-stone-200 py-2.5 text-[17px]">
+                      <span>
+                        {l.label}
+                        <span className="block text-sm text-stone-500">{l.detail}</span>
+                      </span>
+                      <span className="whitespace-nowrap tabular-nums">{moneyRange(l.amount.low, l.amount.high)}</span>
+                    </li>
+                  ))}
+                  <li className="-mt-px flex justify-between gap-4 border-t-2 border-stone-900 py-2.5 font-display text-2xl font-bold">
+                    <span>Total</span>
+                    <span className="tabular-nums">{moneyRange(quote.total.low, quote.total.high)}</span>
+                  </li>
+                  <li className="flex justify-between gap-4 border-t border-stone-200 py-2.5 text-[17px] text-good">
+                    <span className="font-semibold">You keep about</span>
+                    <span className="font-display text-xl font-bold whitespace-nowrap tabular-nums">
+                      {moneyRange(quote.keep.low, quote.keep.high)}
+                    </span>
+                  </li>
+                </ul>
+                <p className="mt-3 text-[15px] text-stone-600">
+                  Or quote one price: {money(quote.suggested)}. Dump fees, gas and a helper are already taken out of what you keep.
+                </p>
               </div>
-              <span className="text-[13px] font-bold text-accent-deep">Needs feedback</span>
+              <p className="max-w-[30rem] self-start rounded-[18px_18px_4px_18px] bg-accent px-5 py-4 text-[17px] leading-snug whitespace-pre-wrap text-white md:justify-self-end">
+                {message}
+              </p>
             </div>
-            <div className="text-sm font-semibold text-stone-700">How did the job compare to the estimate?</div>
-            <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
-              {ratings.map((r) => (
-                <span
-                  key={r}
-                  className={`flex min-h-12 items-center justify-center rounded-xl border px-1 text-center text-[13px] leading-tight font-semibold ${
-                    r === "Bigger" ? "border-stone-900 bg-stone-900 text-stone-100" : "border-stone-300 bg-white"
-                  }`}
-                >
-                  {r}
-                </span>
+          </div>
+        </section>
+
+        <section id="questions" className={`${SITE_WIDTH} scroll-mt-4`}>
+          <div className="border-t-2 border-stone-900 pt-6 pb-14">
+            <h2 className={H2}>Questions</h2>
+            <div className="mt-4 max-w-[46rem]">
+              {questions.map((f) => (
+                <details key={f.q} className="group border-b border-stone-200">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-2 font-display text-xl font-bold">
+                    {f.q}
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 transition group-open:rotate-180" aria-hidden="true">
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </summary>
+                  <p className="pb-4 text-[17px] leading-relaxed text-stone-700">{f.a}</p>
+                </details>
               ))}
             </div>
           </div>
-          <div className="flex flex-col gap-2.5 rounded-3xl bg-stone-900 p-6 text-stone-100">
-            <div className="flex items-baseline justify-between gap-3">
-              <div className="font-display text-lg font-bold">Learned from all haulers</div>
-              <span className="text-xs text-stone-400">Example</span>
-            </div>
-            {[
-              ["Sectional sofa", "4.4 yd³ each, AI was 25% low", false],
-              ["Loose garage junk", "AI was 15% low", false],
-              ["One-room jobs", "+8% on ranges", true],
-            ].map(([label, value, hot]) => (
-              <div key={label as string} className="flex justify-between gap-3 border-t border-stone-700 py-2.5 text-[15px]">
-                <span>{label}</span>
-                <span className={`tabular-nums ${hot ? "text-accent-bright" : "text-stone-300"}`}>{value}</span>
-              </div>
-            ))}
+        </section>
+
+        <section className="bg-accent text-white">
+          <div className={`${SITE_WIDTH} flex flex-wrap items-center justify-between gap-6 py-12`}>
+            <h2 className={H2}>Price your next job in about a minute</h2>
+            <Link href="/quote" className={`${buttonClass.inverse} min-h-14 px-7 text-xl`}>
+              Open the calculator
+            </Link>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      <section id="faq" aria-labelledby="faq-title" className="border-t border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-[880px] flex-col gap-8 px-6 py-24">
-          <H2 id="faq-title">Questions haulers ask</H2>
-          <div className="flex flex-col border-t border-stone-300">
-            {faqs.map((f) => (
-              <details key={f.q} className="border-b border-stone-300 py-5">
-                <summary className="cursor-pointer text-[19px] font-bold">{f.q}</summary>
-                <p className="mt-3 mb-0 text-base leading-relaxed text-stone-600">{f.a}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="cta-title" className="bg-white px-6 pb-24">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-8 rounded-[32px] bg-accent px-10 py-16 text-white">
-          <h2 id="cta-title" className="m-0 flex-[1_1_520px] font-display text-[clamp(32px,4vw,52px)] leading-none font-bold tracking-[-0.015em]">
-            Get your next quote out before you&apos;re back in the truck.
-          </h2>
-          <Link href="/quote" className="inline-flex min-h-[60px] items-center gap-2.5 rounded-2xl bg-white px-[30px] text-lg font-extrabold text-stone-900">
-            Try it free
-            <Arrow />
-          </Link>
-        </div>
-      </section>
-
-      <footer className="border-t border-stone-200">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-stone-600">
-          <Logo size="sm" />
-          <Link href="/quote" className="font-semibold text-stone-900">
-            Open the app
-          </Link>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

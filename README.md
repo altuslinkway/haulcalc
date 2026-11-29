@@ -62,10 +62,28 @@ No API key yet? `npm run demo` runs the full app with sample AI answers.
 On a phone, open `/quote` and use "Add to Home Screen". It opens straight into the app.
 
 ```bash
-npm test          # pricing engine, estimate edits, learning (incl. real Postgres via PGlite), AI mapping, rate card import
+npm test          # pricing engine, estimate edits, learning (incl. real Postgres via PGlite), AI mapping, rate card import, usage limits
 npm run typecheck
 npm run lint
 ```
+
+## Before you launch
+
+A short checklist for putting this in front of the public:
+
+1. **Set the environment variables** on your host (see `.env.example`): `ANTHROPIC_API_KEY`, `DATABASE_URL` (shared learning and reliable usage limits), and `NEXT_PUBLIC_CONTACT_EMAIL` (shown on the privacy and terms pages and as "Send feedback"). Make sure `HAULCALC_DEMO` is not set in production.
+2. **Read the privacy and terms pages** (`src/app/(marketing)/privacy`, `terms`). They describe what the code does today in plain language; have someone qualified review them for where you operate.
+3. **Try real jobs.** Run 15 to 20 real sets of customer photos through it and compare with what you'd have quoted. Nothing here replaces that.
+4. **Watch the cost.** Each photo quote is one AI call. The daily limits below cap the bill; `HAULCALC_MODEL` and `HAULCALC_EFFORT` trade accuracy for cost.
+5. **Keep dependencies patched.** `npm audit` should report no known vulnerabilities before each deploy.
+
+## The look
+
+White pages, an ink rule above each section, one work blue (`--color-accent` in `src/app/globals.css`), one corner radius, Barlow type. Shared class names live in `src/components/styles.ts`; the form controls in `src/components/ui.tsx`. The website's screenshots, the app icons and the share image are generated from the running app with `scripts/site-assets.mjs`; run it again when a screen changes.
+
+## Usage limits
+
+There's no login, so the two routes that call the AI have daily limits to keep strangers from running up your Anthropic bill: 20 photo quotes per phone and 60 per IP address, 5 rate card imports per phone and 15 per IP address, and 1,500 of both together across everyone. Limits are per day and reset at midnight UTC. Change them with `HAULCALC_LIMIT_DEVICE_PER_DAY`, `HAULCALC_LIMIT_IP_PER_DAY` (rate card imports get a quarter of each, rounded up) and `HAULCALC_LIMIT_GLOBAL_PER_DAY`; 0 turns a limit off. With `DATABASE_URL` set the counters live in Postgres and every server instance shares them. Without it each server instance keeps its own count in memory, so the limits are only best-effort. Counters are keyed by a daily hash of the IP and device id, never the raw values, and are deleted after two days. Quick quote is never limited because it doesn't call the AI.
 
 ## Project layout
 
@@ -75,20 +93,23 @@ npm run lint
 | `src/lib/jobs/` | Job statuses, the monthly money summary, and backup files. |
 | `src/lib/ai/` | Claude prompts, structured-output schemas, API calls, demo data. |
 | `src/lib/learning/` | Shared learning: feedback store (Postgres or a local file), aggregation across owners. |
+| `src/lib/usage/` | Daily usage limits for the AI routes: counters in Postgres or memory. |
 | `src/lib/client/` | Browser storage for settings and jobs, photo resizing, sending feedback. |
 | `src/app/api/analyze` | Photos → itemized job estimate. |
 | `src/app/api/rate-card` | Rate card photos → rates for the owner to review. |
 | `src/app/api/feedback`, `src/app/api/learning` | Owners' corrections in; what's been learned out. |
-| `src/app/(marketing)/` | The public website at `/`. |
+| `src/app/(marketing)/` | The public website: `/`, `/privacy`, `/terms`. |
 | `src/app/(app)/` | The app: `/quote`, `/jobs`, `/settings`, with the bottom tab bar. |
-| `src/components/` | Quote screen and item editor, Jobs, My rates, app shell, shared UI. |
+| `src/components/` | Quote screen and item editor, Jobs, My rates, app shell, website header and footer, shared UI. |
+| `scripts/site-assets.mjs` | Regenerates the website screenshots, app icons and share image. |
 
 The AI model defaults to Claude Opus 5.5 at medium effort (`HAULCALC_MODEL`, `HAULCALC_EFFORT` to change). Requests opt into Anthropic's server-side fallback, so a rare safety decline retries on another model instead of failing.
 
 ## Current limits / next steps
 
 - **Settings and jobs are stored in the browser** (one owner, one device, with a backup file to move phones). Accounts come next, so rates and job history sync on their own.
-- **No login yet.** Anyone with the site's link can run photo analyses on your API key and send feedback. The one-vote-per-device math limits how much a bad actor can skew learning, but accounts are the real fix before opening it up widely.
+- **No login yet.** Anyone with the site's link can run photo analyses on your API key (up to the daily usage limits above) and send feedback. The one-vote-per-device math limits how much a bad actor can skew learning. Accounts are the real fix if usage grows.
+- **No analytics.** There's nothing telling you how many people use it. Adding a privacy-friendly counter means updating the privacy page too.
 - **Photos aren't kept**, so learning works from numbers only. Storing photos (with owner consent) would allow showing the AI similar past jobs as examples, and an accuracy test set for every prompt change.
 - **Customer upload link.** Let customers upload photos directly from a link the owner texts them, instead of forwarding pictures.
 - **Fixed behind the scenes:** the range spread, the room left for unseen items, loading time per trailer and dump-run time are set in `engine.ts` from the research, so owners don't have to think about them. Owners' logged jobs could tune them later.

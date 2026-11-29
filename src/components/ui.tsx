@@ -1,8 +1,15 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import { inputClass } from "./styles";
 
-export function Card({
+export { buttonClass, inputClass, linkClass } from "./styles";
+
+/**
+ * One part of a screen, laid out like a printed form: an ink rule, a heading,
+ * then the fields. Screens are stacks of these on plain white, not cards.
+ */
+export function Section({
   title,
   subtitle,
   action,
@@ -16,11 +23,11 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`rounded-[20px] border border-stone-200 bg-white p-4 ${className}`}>
+    <section className={`border-t-2 border-stone-900 pt-3 ${className}`}>
       {(title || action) && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            {title && <h2 className="font-display text-[22px] leading-tight font-bold text-stone-900">{title}</h2>}
+            {title && <h2 className="font-display text-xl leading-tight font-bold text-stone-900">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-sm text-stone-500">{subtitle}</p>}
           </div>
           {action}
@@ -31,21 +38,34 @@ export function Card({
   );
 }
 
-/** Big condensed screen title, like the website's headlines, with an optional small label above. */
-export function PageTitle({ eyebrow, title, action }: { eyebrow?: string; title: string; action?: ReactNode }) {
+export function PageTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-3">
-      <div>
-        {eyebrow && <p className="text-xs font-bold tracking-[0.12em] text-stone-500 uppercase">{eyebrow}</p>}
-        <h1 className="font-display text-[40px] leading-[0.95] font-extrabold tracking-[-0.02em]">{title}</h1>
-      </div>
+    <div className="flex items-center justify-between gap-3">
+      <h1 className="font-display text-[34px] leading-none font-extrabold tracking-[-0.01em]">{title}</h1>
       {action}
     </div>
   );
 }
 
-const inputClass =
-  "w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-stone-900 focus:outline-none focus:ring-2 focus:ring-accent/40";
+const TAG_TONES = {
+  neutral: "border-stone-400 text-stone-600",
+  muted: "border-stone-300 text-stone-400",
+  accent: "border-accent text-accent",
+  good: "border-good text-good",
+  warn: "border-warn text-warn",
+  onAccent: "border-white/70 text-white",
+};
+
+/** A small stamped label: job status, confidence, demo data. */
+export function Tag({ tone = "neutral", children }: { tone?: keyof typeof TAG_TONES; children: ReactNode }) {
+  return (
+    <span
+      className={`inline-block rounded-[3px] border-[1.5px] px-1.5 text-[11px] leading-[18px] font-bold tracking-[0.06em] whitespace-nowrap uppercase ${TAG_TONES[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
 
 export function Field({
   label,
@@ -62,7 +82,7 @@ export function Field({
   const id = useId();
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className={hideLabel ? "sr-only" : "mb-1 block text-sm font-medium text-stone-700"}>
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "mb-1 block text-[13px] font-semibold text-stone-700"}>
         {label}
       </label>
       {children(id)}
@@ -86,7 +106,7 @@ export function TextField({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  inputMode?: "text" | "tel" | "email";
+  inputMode?: "text" | "tel" | "email" | "url";
 }) {
   return (
     <Field label={label} hint={hint} hideLabel={hideLabel}>
@@ -163,7 +183,7 @@ export function NumberField({
   parse?: (text: string) => number | null;
   format?: (v: number) => string;
   inputMode?: "decimal" | "numeric" | "text";
-  /** A price tile: large numbers on a tinted ground. */
+  /** For the prices that matter most: large numerals. */
   big?: boolean;
 }) {
   const [text, setText] = useState(format(value));
@@ -176,16 +196,12 @@ export function NumberField({
   return (
     <Field label={label} hint={hint} hideLabel={hideLabel}>
       {(id) => (
-        <div
-          className={`flex items-center rounded-xl border focus-within:border-stone-900 focus-within:ring-2 focus-within:ring-accent/40 ${
-            big ? "border-transparent bg-stone-100" : "border-stone-300 bg-white"
-          }`}
-        >
+        <div className="flex items-center rounded-md border border-stone-400 bg-white focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
           {prefix && <span className={`pl-3 text-stone-500 ${big ? "font-display text-xl font-bold" : ""}`}>{prefix}</span>}
           <input
             id={id}
             inputMode={inputMode}
-            className={`w-full min-w-0 rounded-lg bg-transparent px-2 text-stone-900 focus:outline-none ${
+            className={`w-full min-w-0 rounded-md bg-transparent px-2 text-stone-900 focus:outline-none ${
               big ? "py-1.5 font-display text-[30px] leading-tight font-extrabold tabular-nums" : "py-2.5 text-base"
             }`}
             value={text}
@@ -223,13 +239,13 @@ export function Stepper({
   label: string;
 }) {
   const btn =
-    "flex h-9 w-9 items-center justify-center rounded-full border border-stone-300 bg-white text-lg font-semibold text-stone-700 active:bg-stone-100 disabled:opacity-40";
+    "flex h-10 w-10 items-center justify-center rounded-md border border-stone-400 bg-white text-xl font-semibold text-stone-800 active:bg-stone-100 disabled:opacity-35";
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <button type="button" className={btn} aria-label={`Fewer ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
         −
       </button>
-      <span className="w-6 text-center text-base font-semibold tabular-nums">{value}</span>
+      <span className="w-8 text-center text-[17px] font-bold tabular-nums">{value}</span>
       <button type="button" className={btn} aria-label={`More ${label}`} onClick={() => onChange(value + 1)}>
         +
       </button>
@@ -237,28 +253,33 @@ export function Stepper({
   );
 }
 
+/** A hard-edged either/or switch: one outlined box, the chosen side inked in. */
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   label,
 }: {
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-stone-100 p-1">
-      {options.map((o) => (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-md border-[1.5px] border-stone-900"
+    >
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition ${
-            o.value === value ? "bg-white text-stone-900 shadow-sm" : "text-stone-600"
+          className={`min-h-11 px-3 font-display text-base font-bold ${i > 0 ? "border-l-[1.5px] border-stone-900" : ""} ${
+            o.value === value ? "bg-stone-900 text-white" : "bg-white text-stone-700 active:bg-stone-100"
           }`}
         >
           {o.label}
@@ -267,14 +288,6 @@ export function Segmented<T extends string>({
     </div>
   );
 }
-
-export const buttonClass = {
-  primary:
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-[14px] bg-accent px-4 py-3 text-base font-extrabold text-white hover:brightness-110 active:brightness-95 disabled:opacity-50",
-  secondary:
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-stone-900 bg-white px-4 py-3 text-base font-bold text-stone-900 active:bg-stone-100 disabled:opacity-50",
-  ghost: "inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm font-bold text-accent-deep active:bg-accent-soft",
-};
 
 export { money, moneyRange } from "@/lib/format";
 
@@ -293,8 +306,8 @@ export function Toggle({
   return (
     <label className="flex cursor-pointer items-start justify-between gap-3 py-2">
       <span className="min-w-0">
-        <span className="block text-sm text-stone-900">{label}</span>
-        {hint && <span className="block text-xs text-stone-500">{hint}</span>}
+        <span className="block text-[15px] font-semibold text-stone-900">{label}</span>
+        {hint && <span className="block text-[13px] text-stone-500">{hint}</span>}
       </span>
       <input
         type="checkbox"
@@ -305,7 +318,7 @@ export function Toggle({
       />
       <span
         aria-hidden
-        className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5"
+        className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5"
       />
     </label>
   );

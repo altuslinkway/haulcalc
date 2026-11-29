@@ -74,15 +74,18 @@ export type RateCard = z.infer<typeof RateCardSchema>;
 
 const PhotoSchema = z.object({
   mediaType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
-  data: z.string().min(1),
+  // Base64 of about 6 MB. Photos are shrunk on the phone to a few hundred KB, so only abuse gets near this.
+  data: z.string().min(1).max(8_000_000),
 });
 
+// The text fields below all go into the AI's instructions, so each has a
+// ceiling well above anything an owner would type.
 export const AnalyzeRequestSchema = z.object({
   photos: z.array(PhotoSchema).min(1).max(MAX_PHOTOS),
   customerNotes: z.string().max(4000).default(""),
-  trailer: z.object({ name: z.string(), cubicYards: z.number() }),
-  flatItems: z.array(z.object({ id: z.string(), name: z.string() })).max(100),
-  prohibitedItems: z.array(z.string()),
+  trailer: z.object({ name: z.string().max(100), cubicYards: z.number() }),
+  flatItems: z.array(z.object({ id: z.string().max(300), name: z.string().max(300) })).max(100),
+  prohibitedItems: z.array(z.string().max(300)).max(200),
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;

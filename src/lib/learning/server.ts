@@ -1,4 +1,4 @@
-import postgres from "postgres";
+import { getDb } from "@/lib/db";
 import { EMPTY_MODEL, learn, type LearnedModel } from "./learn";
 import { createFileStore, createPostgresStore, type FeedbackStore } from "./store";
 
@@ -10,10 +10,9 @@ let store: FeedbackStore | null | undefined;
 
 export function getFeedbackStore(): FeedbackStore | null {
   if (store !== undefined) return store;
-  if (process.env.DATABASE_URL) {
-    // prepare: false keeps it working behind transaction poolers (Neon, Supabase).
-    const sql = postgres(process.env.DATABASE_URL, { max: 3, prepare: false, onnotice: () => {} });
-    store = createPostgresStore({ query: (text, params) => sql.unsafe(text, (params ?? []) as never[]) });
+  const db = getDb();
+  if (db) {
+    store = createPostgresStore(db);
   } else if (process.env.HAULCALC_FEEDBACK_FILE || process.env.NODE_ENV === "development") {
     store = createFileStore(process.env.HAULCALC_FEEDBACK_FILE || ".data/feedback.json");
   } else {

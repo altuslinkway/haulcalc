@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useJobs } from "@/lib/client/jobsStore";
+import { Logo } from "./Logo";
 
 const tabs = [
   {
@@ -21,7 +22,7 @@ const tabs = [
     label: "Jobs",
     icon: (
       <>
-        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <rect x="4" y="4" width="16" height="16" rx="2" />
         <path d="M8 10h8M8 14h5" />
       </>
     ),
@@ -39,21 +40,6 @@ const tabs = [
   },
 ];
 
-export function Logo({ size = "md" }: { size?: "sm" | "md" }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span
-        className={`flex items-center justify-center rounded-[10px] bg-accent font-display font-extrabold text-white ${
-          size === "sm" ? "h-8 w-8 text-[13px]" : "h-9 w-9 text-sm"
-        }`}
-      >
-        HC
-      </span>
-      <span className={`font-display font-bold tracking-tight ${size === "sm" ? "text-lg" : "text-xl"}`}>HaulCalc</span>
-    </span>
-  );
-}
-
 /** The app's frame on a phone: a slim top bar and the three tabs along the bottom. */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -61,9 +47,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const waiting = useJobs().filter((j) => j.status === "booked").length;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="border-b border-stone-200 bg-stone-100">
-        <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-2.5">
+    <div className="flex min-h-dvh flex-col bg-white">
+      <header className="border-b border-stone-200">
+        <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-1.5">
           <Link href="/" aria-label="HaulCalc home" className="flex min-h-11 items-center">
             <Logo size="sm" />
           </Link>
@@ -74,9 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="App"
-        className="fixed inset-x-0 bottom-0 z-20 bg-stone-900 pb-[max(env(safe-area-inset-bottom),12px)]"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-300 bg-white pb-[max(env(safe-area-inset-bottom),10px)]"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-3 px-2 pt-2">
+        <div className="mx-auto grid max-w-xl grid-cols-3 px-2">
           {tabs.map((t) => {
             const active = pathname === t.href;
             return (
@@ -84,10 +70,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={t.href}
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[52px] flex-col items-center justify-center gap-1 text-xs ${
-                  active ? "font-extrabold text-accent-bright" : "font-semibold text-stone-400"
+                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 pt-1 text-xs ${
+                  active ? "font-bold text-accent" : "font-semibold text-stone-500"
                 }`}
               >
+                {active && <span aria-hidden className="absolute inset-x-5 top-0 h-[3px] bg-accent" />}
                 <svg
                   width="24"
                   height="24"
@@ -103,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </svg>
                 {t.label}
                 {t.href === "/jobs" && waiting > 0 && (
-                  <span className="absolute top-1 left-[calc(50%+6px)] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-extrabold text-white ring-2 ring-stone-900">
+                  <span className="absolute top-1.5 left-[calc(50%+7px)] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-white ring-2 ring-white">
                     <span className="sr-only">, booked: </span>
                     {waiting}
                   </span>

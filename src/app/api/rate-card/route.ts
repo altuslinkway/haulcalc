@@ -1,6 +1,8 @@
 import { AnalysisError, readRateCard } from "@/lib/ai/claude";
 import { DEMO_RATE_CARD, demoDelay, isDemoMode } from "@/lib/ai/demo";
 import { RateCardRequestSchema } from "@/lib/ai/schemas";
+import { checkUsage, clientIp, deviceIdFrom } from "@/lib/usage/limits";
+import { getUsageStore } from "@/lib/usage/server";
 
 export const maxDuration = 120;
 
@@ -21,6 +23,15 @@ export async function POST(request: Request) {
     await demoDelay();
     return Response.json({ rateCard: DEMO_RATE_CARD, demo: true });
   }
+
+  // Same daily allowance idea as photo quotes, with a smaller number: an
+  // owner reads their rate card once or twice, not all day.
+  const usage = await checkUsage(getUsageStore(), {
+    kind: "rate_card",
+    deviceId: deviceIdFrom(request.headers),
+    ip: clientIp(request.headers),
+  });
+  if (!usage.ok) return Response.json({ error: usage.message }, { status: 429 });
 
   try {
     const rateCard = await readRateCard(parsed.data.photos);

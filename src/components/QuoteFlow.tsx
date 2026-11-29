@@ -6,6 +6,7 @@ import { MAX_PHOTOS } from "@/lib/ai/limits";
 import { postJson } from "@/lib/client/api";
 import { sendFeedback, toFeedbackLines } from "@/lib/client/feedback";
 import { saveJob, type SavedJob } from "@/lib/client/jobsStore";
+import { confirmPrices, usePricesConfirmed } from "@/lib/client/onboarding";
 import { preparePhoto, type Photo } from "@/lib/client/photos";
 import { saveSettings, useSettings } from "@/lib/client/settingsStore";
 import { DEFAULT_DETAILS, TRAILERS } from "@/lib/pricing/defaults";
@@ -21,9 +22,28 @@ import {
 import { EMPTY_PICK, quickEstimate, quickSummary, type QuickPick } from "@/lib/pricing/quick";
 import type { JobDetails, JobEstimate, Quote, Range, Settings } from "@/lib/pricing/types";
 import { ItemsEditor } from "./ItemsEditor";
-import { buttonClass, Card, money, moneyRange, NumberField, PageTitle, Segmented, Stepper, TextArea, TextField, Toggle } from "./ui";
+import {
+  buttonClass,
+  inputClass,
+  linkClass,
+  money,
+  moneyRange,
+  NumberField,
+  PageTitle,
+  Section,
+  Segmented,
+  Stepper,
+  Tag,
+  TextArea,
+  TextField,
+  Toggle,
+} from "./ui";
 
 type Mode = "photos" | "quick";
+const MODES = [
+  { value: "photos", label: "From photos" },
+  { value: "quick", label: "Quick quote" },
+] as const;
 
 const newId = () => crypto.randomUUID();
 const mid = (r: { low: number; high: number }) => Math.round((r.low + r.high) / 2);
@@ -183,14 +203,14 @@ export function QuoteFlow() {
   }
 
   const photoCard = (
-    <Card
+    <Section
       title="Customer photos"
-      subtitle="The pictures your customer sent. More angles, better price."
+      subtitle="More angles, better price."
       action={photos.length > 0 && <span className="pt-1 text-sm whitespace-nowrap text-stone-500 tabular-nums">{photos.length} of {MAX_PHOTOS}</span>}
     >
       <div className="grid grid-cols-4 gap-2">
         {photos.map((p, i) => (
-          <div key={p.id} className="relative aspect-square overflow-hidden rounded-[14px] bg-stone-200">
+          <div key={p.id} className="relative aspect-square overflow-hidden rounded-md bg-stone-200">
             {/* eslint-disable-next-line @next/next/no-img-element -- local data URL preview */}
             <img src={p.previewUrl} alt={`Customer photo ${i + 1}`} className="h-full w-full object-cover" />
             <button
@@ -210,8 +230,8 @@ export function QuoteFlow() {
             type="button"
             onClick={() => fileInput.current?.click()}
             disabled={busy !== null}
-            className={`flex aspect-square flex-col items-center justify-center gap-1 rounded-[14px] border-2 border-dashed border-stone-400 bg-stone-50 text-stone-600 active:bg-stone-100 ${
-              photos.length === 0 ? "col-span-4 aspect-auto min-h-28" : ""
+            className={`flex flex-col items-center justify-center gap-1 rounded-md border-[1.5px] border-dashed border-stone-500 text-stone-700 active:bg-stone-100 ${
+              photos.length === 0 ? "col-span-4 min-h-28" : "aspect-square"
             }`}
           >
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -223,20 +243,25 @@ export function QuoteFlow() {
         )}
       </div>
       <input ref={fileInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => addPhotos(e.target.files)} />
-    </Card>
+      <p className="mt-2 text-xs text-stone-500">
+        Photos go to our AI to size up the job. We don&apos;t keep them.{" "}
+        <Link href="/privacy" className="underline underline-offset-2">
+          Privacy
+        </Link>
+      </p>
+    </Section>
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageTitle
-        eyebrow="New quote"
-        title="Price a job."
+        title="New quote"
         action={
           <button
             type="button"
             aria-expanded={askOpen}
             onClick={() => setAskOpen((o) => !o)}
-            className="mb-0.5 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-stone-900 px-4 text-sm font-bold text-stone-100"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border-[1.5px] border-stone-900 px-3 font-display text-[15px] font-bold active:bg-stone-100"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 5h16v11H8l-4 4z" />
@@ -245,34 +270,17 @@ export function QuoteFlow() {
           </button>
         }
       />
+      <StarterPrices settings={settings} />
       {askOpen && <PhotoRequest settings={settings} phone={details.customerPhone} onClose={() => setAskOpen(false)} />}
 
-      <div role="radiogroup" aria-label="How to price it" className="grid grid-cols-2 gap-1 rounded-[14px] bg-stone-200/70 p-1">
-        {(
-          [
-            { value: "photos", label: "From photos" },
-            { value: "quick", label: "Quick quote" },
-          ] as const
-        ).map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === m.value}
-            onClick={() => setMode(m.value)}
-            className={`min-h-11 rounded-[11px] text-[15px] font-bold ${mode === m.value ? "bg-stone-900 text-stone-100" : "text-stone-700"}`}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="How to price it" value={mode} onChange={setMode} options={MODES} />
 
       {mode === "photos" && photoCard}
 
-      <Card>
+      <Section title="Customer">
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <TextField label="Customer" placeholder="Name" value={details.customerName} onChange={(v) => setDetail("customerName", v)} />
+            <TextField label="Name" value={details.customerName} onChange={(v) => setDetail("customerName", v)} />
             <TextField
               label="Phone"
               placeholder="To text the quote"
@@ -306,7 +314,7 @@ export function QuoteFlow() {
             />
           )}
         </div>
-      </Card>
+      </Section>
 
       {mode === "quick" ? (
         <QuickQuote
@@ -330,31 +338,31 @@ export function QuoteFlow() {
                 setAskOpen(true);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-accent-line bg-accent-soft px-4 py-2 text-left"
+              className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-stone-200 py-2 text-left"
             >
-              <span>
-                <span className="block text-[15px] font-bold">
+              <span className="text-[15px]">
+                <span className="font-semibold">Need photos first?</span>{" "}
+                <span className="text-stone-600">
                   {settings.standardQuestions.length > 0
-                    ? `Your ${settings.standardQuestions.length} customer question${settings.standardQuestions.length === 1 ? "" : "s"}`
-                    : "Ask the customer for photos"}
+                    ? `Send the request with your ${settings.standardQuestions.length} customer question${settings.standardQuestions.length === 1 ? "" : "s"}`
+                    : "Send the photo request"}
                 </span>
-                <span className="block text-[13px] text-accent-deep">Sent with every photo request</span>
               </span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="text-accent-deep" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-accent" aria-hidden="true">
                 <path d="M9 6l6 6-6 6" />
               </svg>
             </button>
           )}
 
           {error && (
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+            <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-[15px] text-red-800">
               {error}
             </p>
           )}
 
           <button
             type="button"
-            className={`${buttonClass.primary} min-h-[60px] w-full rounded-2xl text-lg`}
+            className={`${buttonClass.primary} min-h-14 w-full text-xl`}
             disabled={photos.length === 0 || busy !== null}
             onClick={analyze}
           >
@@ -371,7 +379,7 @@ export function QuoteFlow() {
           {busy === "analyzing" && <p className="text-center text-sm text-stone-500">Usually takes 15–40 seconds.</p>}
 
           {estimate && quote && (
-            <div ref={resultsRef} className="scroll-mt-20 space-y-4 pt-2">
+            <div ref={resultsRef} className="scroll-mt-4 space-y-6 pt-2">
               <PriceHero
                 quote={quote}
                 estimate={estimate}
@@ -416,6 +424,29 @@ export function QuoteFlow() {
   );
 }
 
+/** Shown until a new owner sets their own rates or accepts the starter ones. */
+function StarterPrices({ settings }: { settings: Settings }) {
+  const confirmed = usePricesConfirmed();
+  if (confirmed) return null;
+  return (
+    <section className="rounded-md border-[1.5px] border-stone-900 p-4">
+      <h2 className="font-display text-xl leading-tight font-bold">First, make the prices yours</h2>
+      <p className="mt-1 text-[15px] text-stone-700">
+        HaulCalc starts you on typical prices: {money(settings.loadPrices.quarter)} for a 1/4 load up to{" "}
+        {money(settings.loadPrices.full)} for a full one. Every quote uses what&apos;s in My rates.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Link href="/settings" className={buttonClass.primary}>
+          Set my prices
+        </Link>
+        <button type="button" className={buttonClass.secondary} onClick={confirmPrices}>
+          These are fine
+        </button>
+      </div>
+    </section>
+  );
+}
+
 const QUICK_SIZES = [{ key: "none", label: "Items only", fraction: 0 }, EIGHTH, ...LOAD_SIZES] as const;
 
 function QuickQuote({
@@ -446,7 +477,7 @@ function QuickQuote({
 
   return (
     <>
-      <Card title="How much junk?" subtitle="Charged by the load. Add flat-rate items below.">
+      <Section title="How much junk?" subtitle="Charged by the load. Add flat-rate items below.">
         <div role="radiogroup" aria-label="Load size" className="grid grid-cols-3 gap-1.5">
           {QUICK_SIZES.map((size) => {
             // "Full" stays picked for 2 or more full loads.
@@ -458,12 +489,12 @@ function QuickQuote({
                 role="radio"
                 aria-checked={on}
                 onClick={() => onPick({ ...pick, fraction: size.fraction === 1 && pick.fraction >= 1 ? pick.fraction : size.fraction })}
-                className={`flex min-h-[64px] flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 ${
-                  on ? "bg-stone-900 text-stone-100" : "border border-stone-300 bg-stone-50 text-stone-900 active:bg-stone-100"
+                className={`flex min-h-[60px] flex-col items-center justify-center rounded-md px-1 ${
+                  on ? "bg-accent text-white" : "border border-stone-400 bg-white text-stone-900 active:bg-stone-100"
                 }`}
               >
-                <span className="text-[17px] font-extrabold">{size.label}</span>
-                <span className={`text-xs font-semibold tabular-nums ${on ? "text-stone-300" : "text-stone-500"}`}>
+                <span className="font-display text-lg leading-tight font-bold">{size.label}</span>
+                <span className={`text-[13px] tabular-nums ${on ? "text-white/85" : "text-stone-500"}`}>
                   {size.fraction === 0 ? "$0" : money(loadPrice(size.fraction, settings))}
                 </span>
               </button>
@@ -471,7 +502,7 @@ function QuickQuote({
           })}
         </div>
         {pick.fraction >= 1 && (
-          <div className="mt-3 flex items-center justify-between gap-3 border-t border-stone-100 pt-3">
+          <div className="mt-3 flex items-center justify-between gap-3 border-t border-stone-200 pt-3">
             <span>
               <span className="block text-[15px] font-semibold">How many full loads?</span>
               <span className="block text-[13px] text-stone-500">{money(settings.loadPrices.full)} each</span>
@@ -479,10 +510,10 @@ function QuickQuote({
             <Stepper label="full loads" min={1} value={Math.round(pick.fraction)} onChange={(n) => onPick({ ...pick, fraction: Math.max(1, n) })} />
           </div>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Plus items">
-        <ul className="divide-y divide-stone-100">
+      <Section title="Plus items">
+        <ul className="divide-y divide-stone-200">
           {settings.flatItems.map((item) => (
             <li key={item.id} className="flex min-h-14 items-center justify-between gap-3">
               <span className="min-w-0">
@@ -507,18 +538,17 @@ function QuickQuote({
         {settings.flatItems.length === 0 && (
           <p className="text-sm text-stone-500">
             No flat-rate items yet.{" "}
-            <Link href="/settings" className="font-bold text-accent-deep">
+            <Link href="/settings" className={linkClass}>
               Add some in My rates
             </Link>
           </p>
         )}
-      </Card>
+      </Section>
 
       {empty && (
-        <section className="rounded-3xl bg-stone-900 p-5 text-stone-100">
-          <p className="text-xs font-bold tracking-[0.12em] text-stone-400 uppercase">Price</p>
-          <p className="mt-1 text-[15px] text-stone-300">Pick a load size or some items.</p>
-        </section>
+        <p className="rounded-md border-[1.5px] border-dashed border-stone-400 px-4 py-5 text-center text-[15px] text-stone-600">
+          Pick a load size or some items to see the price.
+        </p>
       )}
 
       {!empty && (
@@ -602,24 +632,24 @@ function CopyButton({
 function PhotoRequest({ settings, phone, onClose }: { settings: Settings; phone: string; onClose: () => void }) {
   const message = buildPhotoRequestMessage(settings);
   return (
-    <section className="rounded-[20px] border border-stone-200 bg-white p-4">
+    <section className="rounded-md border-[1.5px] border-stone-900 p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-[22px] leading-tight font-bold">Ask for photos</h2>
+          <h2 className="font-display text-xl leading-tight font-bold">Ask for photos</h2>
           <p className="mt-0.5 text-sm text-stone-500">Good photos and answers up front mean the price holds on site.</p>
         </div>
         <button
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-700"
+          className="-mt-1.5 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-stone-700 active:bg-stone-100"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
       </div>
-      <p className="mt-3 ml-auto max-w-[94%] rounded-[22px_22px_6px_22px] bg-accent px-4 py-3 text-[15px] leading-snug whitespace-pre-wrap text-white">
+      <p className="mt-3 ml-auto max-w-[94%] rounded-[18px_18px_4px_18px] bg-accent px-4 py-3 text-[15px] leading-snug whitespace-pre-wrap text-white">
         {message}
       </p>
       <QuestionsEditor settings={settings} />
@@ -645,16 +675,16 @@ function QuestionsEditor({ settings }: { settings: Settings }) {
   };
 
   return (
-    <div className="mt-4 rounded-2xl border border-stone-200 px-3.5 py-2">
-      <h3 className="pt-1 font-display text-lg font-bold">Questions for every customer</h3>
-      <ul className="divide-y divide-stone-100">
+    <div className="mt-5">
+      <h3 className="font-display text-lg font-bold">Questions for every customer</h3>
+      <ul className="divide-y divide-stone-200">
         {settings.standardQuestions.map((q, i) => (
           <li key={`${q}-${i}`} className="flex min-h-11 items-center justify-between gap-2 text-sm text-stone-800">
             <span className="py-2">{q}</span>
             <button
               type="button"
               aria-label={`Remove question: ${q}`}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-500 active:bg-stone-100"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-stone-500 active:bg-stone-100"
               onClick={() => setQuestions(settings.standardQuestions.filter((_, j) => j !== i))}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
@@ -672,7 +702,7 @@ function QuestionsEditor({ settings }: { settings: Settings }) {
         }}
       >
         <input
-          className="w-full min-w-0 rounded-xl border border-stone-300 px-3 py-2.5 text-base focus:border-stone-900 focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className={inputClass}
           placeholder="Add a question"
           aria-label="Add a question"
           value={draft}
@@ -685,12 +715,6 @@ function QuestionsEditor({ settings }: { settings: Settings }) {
     </div>
   );
 }
-
-const confidenceStyle = {
-  high: "bg-[#ddf3e4] text-[#14532d]",
-  medium: "bg-stone-100 text-stone-900",
-  low: "bg-amber-200 text-amber-950",
-};
 
 function PriceHero({
   quote,
@@ -726,29 +750,27 @@ function PriceHero({
   ].filter(Boolean);
 
   return (
-    <section className="rounded-3xl bg-stone-900 p-5 text-stone-100">
+    <section className="rounded-md bg-accent p-5 text-white">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-stone-400">{customerName.trim() ? `Quote for ${customerName.trim()}` : "Your price"}</span>
+        <span className="text-[15px] font-semibold">{customerName.trim() ? `Quote for ${customerName.trim()}` : "Your price"}</span>
         <div className="flex gap-1.5">
-          {demo && <span className="rounded-full bg-sky-200 px-2.5 py-0.5 text-xs font-bold text-sky-950">Demo data</span>}
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${confidenceStyle[estimate.confidence]}`}>
-            {estimate.confidence[0].toUpperCase() + estimate.confidence.slice(1)} confidence
-          </span>
+          {demo && <Tag tone="onAccent">Demo data</Tag>}
+          <Tag tone="onAccent">{estimate.confidence} confidence</Tag>
         </div>
       </div>
-      <p className="mt-2 font-display text-[52px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
+      <p className="mt-3 font-display text-[56px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">
         {moneyRange(quote.total.low, quote.total.high)}
       </p>
-      <p className="mt-1 text-[15px] text-stone-300">
+      <p className="mt-1.5 text-[15px] text-white/90">
         {quote.volume.sizeLabel || (estimate.lines.length > 0 ? "Flat-rate items only" : "Nothing listed yet")}
         {range && `, or quote one price: ${money(quote.suggested)}`}
       </p>
       <div className="mt-4">
-        <div className="relative h-3 overflow-hidden rounded-full bg-stone-700" aria-hidden>
-          <div className="absolute inset-y-0 left-0 bg-accent/45" style={{ width: `${fillHigh * 100}%` }} />
-          <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${fillLow * 100}%` }} />
+        <div className="relative h-2.5 overflow-hidden rounded-[2px] bg-white/25" aria-hidden>
+          <div className="absolute inset-y-0 left-0 bg-white/50" style={{ width: `${fillHigh * 100}%` }} />
+          <div className="absolute inset-y-0 left-0 bg-white" style={{ width: `${fillLow * 100}%` }} />
         </div>
-        <p className="mt-1.5 flex justify-between gap-2 text-xs text-stone-400">
+        <p className="mt-1.5 flex justify-between gap-2 text-[13px] text-white/85">
           <span>
             {pct(quote.volume.totalCubicYards.low / capacity) === pct(quote.volume.totalCubicYards.high / capacity)
               ? `Trailer ${pct(quote.volume.totalCubicYards.high / capacity)} full`
@@ -757,23 +779,21 @@ function PriceHero({
           {quote.volume.unseenPct > 0 && <span>Leaves room for {quote.volume.unseenPct}% more</span>}
         </p>
         {notes.map((n) => (
-          <p key={n} className="text-xs text-stone-400">
+          <p key={n} className="text-[13px] text-white/85">
             {n}
           </p>
         ))}
       </div>
-      <div className="mt-4 border-t border-stone-700 pt-3">
-        <p className="mb-2 text-sm font-semibold">Know better? It&apos;s really about a…</p>
+      <div className="mt-4 border-t border-white/30 pt-3">
+        <p className="mb-2 text-[15px] font-semibold">Wrong size? It&apos;s really about a…</p>
         <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Set the load size">
           {sizes.map((size) => (
             <button
               key={size.key}
               type="button"
               aria-pressed={picked === size.key}
-              className={`min-h-12 rounded-xl text-[17px] font-extrabold ${
-                picked === size.key
-                  ? "border-2 border-accent bg-accent text-white"
-                  : "border border-stone-600 bg-stone-800 text-stone-100 active:bg-stone-700"
+              className={`min-h-12 rounded-md font-display text-lg font-bold ${
+                picked === size.key ? "bg-white text-accent" : "border border-white/60 text-white active:bg-white/15"
               }`}
               onClick={() => onChange(setLoadSize(estimate, settings, size.fraction))}
             >
@@ -781,7 +801,7 @@ function PriceHero({
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-stone-400">
+        <p className="mt-2 text-[13px] text-white/85">
           {estimate.sizedByOwner
             ? "Priced at exactly the size you picked. Flat-rate items keep their own price."
             : "Flat-rate items keep their own price."}
@@ -795,9 +815,9 @@ const pct = (f: number) => `${Math.round(f * 100)}%`;
 
 function Warnings({ warnings }: { warnings: string[] }) {
   return (
-    <section className="rounded-[20px] border border-[#f0c36b] bg-[#fff1d6] p-4 text-[#4d3300]">
-      <h2 className="mb-2 font-display text-lg font-bold">Heads up</h2>
-      <ul className="space-y-2 text-sm leading-snug">
+    <section className="rounded-md border border-warn-line bg-warn-soft p-4 text-warn">
+      <h2 className="mb-1.5 font-display text-lg font-bold">Heads up</h2>
+      <ul className="space-y-2 text-[15px] leading-snug">
         {warnings.map((w) => (
           <li key={w} className="flex gap-2">
             <svg className="mt-px flex-none" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -814,20 +834,20 @@ function Warnings({ warnings }: { warnings: string[] }) {
 
 function WhatWeSaw({ estimate }: { estimate: JobEstimate }) {
   return (
-    <Card title="What the AI saw">
-      <p className="text-[15px] leading-relaxed text-stone-700">{estimate.summary}</p>
-      {estimate.accessNotes && <p className="mt-2 text-sm text-stone-500">Access: {estimate.accessNotes}</p>}
+    <Section title="In the photos" subtitle="What the AI could see. Check it against the pictures.">
+      <p className="text-[15px] leading-relaxed text-stone-800">{estimate.summary}</p>
+      {estimate.accessNotes && <p className="mt-2 text-[15px] text-stone-600">Access: {estimate.accessNotes}</p>}
       {estimate.questionsForCustomer.length > 0 && (
-        <div className="mt-3 rounded-xl bg-stone-100 p-3">
-          <p className="text-xs font-bold tracking-[0.1em] text-stone-500 uppercase">Worth asking</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-700">
+        <div className="mt-3">
+          <p className="text-[15px] font-semibold">Worth asking the customer</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] text-stone-700">
             {estimate.questionsForCustomer.map((q) => (
               <li key={q}>{q}</li>
             ))}
           </ul>
         </div>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -843,7 +863,7 @@ function Adjust({
   onDetailsChange: (d: JobDetails) => void;
 }) {
   return (
-    <Card>
+    <Section>
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -859,14 +879,14 @@ function Adjust({
 
         {estimate.prohibitedItems.length > 0 && (
           <div>
-            <p className="mb-1 text-sm font-semibold text-stone-700">Flagged as something you won&apos;t take</p>
+            <p className="mb-1.5 text-[15px] font-semibold text-stone-900">Flagged as something you won&apos;t take</p>
             <ul className="space-y-1.5">
               {estimate.prohibitedItems.map((p, i) => (
-                <li key={`${p.name}-${i}`} className="flex items-center justify-between gap-3 rounded-xl bg-red-50 px-3 py-1">
-                  <span className="text-sm text-red-900">{p.name}</span>
+                <li key={`${p.name}-${i}`} className="flex items-center justify-between gap-3 rounded-md bg-red-50 px-3 py-1">
+                  <span className="text-[15px] text-red-900">{p.name}</span>
                   <button
                     type="button"
-                    className="min-h-11 text-xs font-bold text-red-700"
+                    className="min-h-11 text-sm font-bold text-red-800 underline underline-offset-2"
                     onClick={() =>
                       onChange({ ...estimate, prohibitedItems: estimate.prohibitedItems.filter((_, j) => j !== i) })
                     }
@@ -879,7 +899,7 @@ function Adjust({
           </div>
         )}
       </div>
-    </Card>
+    </Section>
   );
 }
 
@@ -887,10 +907,10 @@ function Breakdown({ quote, settings }: { quote: Quote; settings: Settings }) {
   const row = "flex justify-between gap-3 py-2 text-[15px]";
   const { costs } = quote;
   return (
-    <Card title="How the price adds up">
+    <Section title="How the price adds up">
       <ul>
         {quote.lines.map((l, i) => (
-          <li key={`${l.label}-${i}`} className={`${row} border-b border-stone-100`}>
+          <li key={`${l.label}-${i}`} className={`${row} border-b border-stone-200`}>
             <div className="min-w-0">
               <p className="text-stone-900">{l.label}</p>
               <p className="text-xs text-stone-500">{l.detail}</p>
@@ -899,27 +919,26 @@ function Breakdown({ quote, settings }: { quote: Quote; settings: Settings }) {
           </li>
         ))}
         {quote.minimumApplied && (
-          <li className={`${row} border-b border-stone-100`}>
+          <li className={`${row} border-b border-stone-200`}>
             <span className="text-stone-600">Raised to your minimum</span>
             <span className="tabular-nums">{money(settings.minimumCharge)}</span>
           </li>
         )}
-        <li className={`${row} mt-1 border-t-2 border-stone-900 text-[17px] font-extrabold`}>
+        <li className={`${row} -mt-px border-t-2 border-stone-900 font-display text-xl font-bold`}>
           <span>Total</span>
           <span className="tabular-nums">{moneyRange(quote.total.low, quote.total.high)}</span>
         </li>
+        <li className={`${row} border-t border-stone-200 text-good`}>
+          <span>
+            <span className="block font-semibold">You keep about</span>
+            <span className="block text-[13px]">after dump fees, gas{settings.costs.helpers > 0 ? " and helper pay" : ""}</span>
+          </span>
+          <span className="font-display text-xl font-bold whitespace-nowrap tabular-nums">{moneyRange(quote.keep.low, quote.keep.high)}</span>
+        </li>
       </ul>
-
-      <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[#e8f5ec] px-3.5 py-3 text-[#14532d]">
-        <span>
-          <span className="block text-sm font-semibold">You keep about</span>
-          <span className="block text-xs text-[#2f6b46]">after dump fees, gas{settings.costs.helpers > 0 ? " and helper pay" : ""}</span>
-        </span>
-        <span className="font-display text-2xl font-extrabold whitespace-nowrap tabular-nums">{moneyRange(quote.keep.low, quote.keep.high)}</span>
-      </div>
-      <details className="mt-2">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-accent-deep">Your costs on this job</summary>
-        <ul className="divide-y divide-stone-100 text-sm">
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-accent">Your costs on this job</summary>
+        <ul className="divide-y divide-stone-200 text-[15px]">
           <CostRow label="Dump fees" value={costs.dump} />
           <CostRow label="Gas" value={costs.gas} />
           {settings.costs.helpers > 0 && (
@@ -928,7 +947,7 @@ function Breakdown({ quote, settings }: { quote: Quote; settings: Settings }) {
         </ul>
         <p className="mt-1 text-xs text-stone-500">Rough numbers from Your costs in My rates.</p>
       </details>
-    </Card>
+    </Section>
   );
 }
 
@@ -942,7 +961,7 @@ function CostRow({ label, value }: { label: string; value: { low: number; high: 
 }
 
 /** Keeps the send bar just above the bottom tab bar, safe area included. */
-const ABOVE_TAB_BAR = { bottom: "calc(max(env(safe-area-inset-bottom), 12px) + 68px)" };
+const ABOVE_TAB_BAR = { bottom: "calc(max(env(safe-area-inset-bottom), 10px) + 59px)" };
 
 function SendQuote({
   quote,
@@ -986,7 +1005,7 @@ function SendQuote({
 
   return (
     <>
-      <Card title="The message" subtitle="Edit anything before sending. Sent quotes are saved under Jobs.">
+      <Section title="The message" subtitle="Edit anything before sending. Sent quotes are saved under Jobs.">
         <div className="space-y-3">
           <div className={`grid gap-3 ${style === "single" ? "grid-cols-[1fr_7.5rem]" : "grid-cols-1"}`}>
             {style === "single" && (
@@ -1006,16 +1025,19 @@ function SendQuote({
             />
           </div>
           {pct > 0 && (
-            <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent-deep">
+            <p className="rounded-md bg-accent-soft px-3 py-2 text-[15px] text-accent-deep">
               {pct}% off: {moneyRange(offer.total.low, offer.total.high)} instead of {moneyRange(quote.total.low, quote.total.high)}
             </p>
           )}
           <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={8} />
         </div>
-      </Card>
+      </Section>
 
       {allowRange ? (
-        <div className="sticky z-10 space-y-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-[0_-8px_28px_rgba(15,22,35,0.14)]" style={ABOVE_TAB_BAR}>
+        <div
+          className="sticky z-10 -mx-4 space-y-2 border-t border-stone-300 bg-white px-4 py-3 shadow-[0_-6px_16px_rgba(20,23,28,0.08)]"
+          style={ABOVE_TAB_BAR}
+        >
           <Segmented
             label="Quote style"
             value={style}
@@ -1026,7 +1048,7 @@ function SendQuote({
             ]}
           />
           <div className="grid grid-cols-[1fr_auto] gap-2">
-            <a className={`${buttonClass.primary} min-h-14 text-[17px]`} href={smsHref(details.customerPhone, message)} onClick={sent}>
+            <a className={`${buttonClass.primary} min-h-14 text-lg`} href={smsHref(details.customerPhone, message)} onClick={sent}>
               {sendIcon}
               {textLabel}
             </a>
@@ -1034,23 +1056,22 @@ function SendQuote({
               text={message}
               onCopied={sent}
               icon
-              className="flex min-h-14 w-14 items-center justify-center rounded-[14px] border-[1.5px] border-stone-900 bg-white text-stone-900 active:bg-stone-100"
+              className="flex min-h-14 w-14 items-center justify-center rounded-md border-[1.5px] border-stone-900 bg-white text-stone-900 active:bg-stone-100"
             />
           </div>
         </div>
       ) : (
         <div
-          className="sticky z-10 flex items-center justify-between gap-3 rounded-3xl bg-stone-900 py-3 pr-3 pl-4 text-stone-100 shadow-[0_-8px_28px_rgba(15,22,35,0.25)]"
+          className="sticky z-10 -mx-4 flex items-center justify-between gap-3 bg-accent px-4 py-3 text-white"
           style={ABOVE_TAB_BAR}
           aria-live="polite"
         >
           <div className="min-w-0">
-            <p className="text-[11px] font-bold tracking-[0.12em] text-stone-400 uppercase">Price</p>
-            <p className="font-display text-[34px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{money(singlePrice)}</p>
-            {caption && <p className="truncate text-[13px] text-stone-300">{pct > 0 ? `${pct}% off. ${caption}` : caption}</p>}
+            <p className="font-display text-[38px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{money(singlePrice)}</p>
+            {caption && <p className="mt-0.5 truncate text-[13px] text-white/90">{pct > 0 ? `${pct}% off. ${caption}` : caption}</p>}
           </div>
           <div className="flex shrink-0 gap-2">
-            <a className={`${buttonClass.primary} min-h-14 px-4`} href={smsHref(details.customerPhone, message)} onClick={sent}>
+            <a className={`${buttonClass.inverse} px-4`} href={smsHref(details.customerPhone, message)} onClick={sent}>
               {sendIcon}
               Text it
             </a>
@@ -1058,7 +1079,7 @@ function SendQuote({
               text={message}
               onCopied={sent}
               icon
-              className="flex min-h-14 w-12 items-center justify-center rounded-[14px] border border-stone-600 bg-stone-800 text-stone-100 active:bg-stone-700"
+              className="flex min-h-12 w-12 items-center justify-center rounded-md border border-white/60 text-white active:bg-white/15"
             />
           </div>
         </div>

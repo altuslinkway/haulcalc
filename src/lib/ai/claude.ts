@@ -69,23 +69,30 @@ async function ask<T>(
   return response.parsed_output as T;
 }
 
+/** What to tell the person on their phone. The cause goes to the server log, not to them. */
 function toAnalysisError(err: unknown): AnalysisError {
+  const notSetUp = "Photo pricing isn't working right now. Quick quote still works, and you can try photos again later.";
   if (err instanceof Anthropic.AuthenticationError) {
-    return new AnalysisError("The server's Anthropic API key is missing or invalid.", 500);
+    console.error("Anthropic API key is missing or invalid.");
+    return new AnalysisError(notSetUp, 500);
   }
   if (err instanceof Anthropic.RateLimitError) {
     return new AnalysisError("The AI is busy right now. Try again in a minute.", 429);
   }
   if (err instanceof Anthropic.BadRequestError) {
-    return new AnalysisError(`The AI couldn't read that request: ${err.message}`, 400);
+    console.error("Anthropic rejected the request:", err.message);
+    return new AnalysisError("Those photos couldn't be read. Try again, or use different photos.", 400);
   }
   if (err instanceof Anthropic.APIError) {
-    return new AnalysisError(`The AI service returned an error (${err.status ?? "network"}). Try again.`);
+    console.error("Anthropic API error:", err.status, err.message);
+    return new AnalysisError("The AI service had a problem. Try again in a minute.");
   }
   if (err instanceof Error && /api key|apiKey|auth/i.test(err.message)) {
-    return new AnalysisError("No Anthropic API key is configured on the server. Set ANTHROPIC_API_KEY.", 500);
+    console.error("No Anthropic API key is configured. Set ANTHROPIC_API_KEY.");
+    return new AnalysisError(notSetUp, 500);
   }
-  return new AnalysisError("Something went wrong talking to the AI. Try again.");
+  console.error(err);
+  return new AnalysisError("Something went wrong sizing up the photos. Try again.");
 }
 
 export async function analyzePhotos(req: AnalyzeRequest, learned?: LearnedModel): Promise<JobEstimate> {

@@ -4,13 +4,15 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "HaulCalc",
     short_name: "HaulCalc",
-    description: "Price junk removal jobs from customer photos in seconds.",
+    description: "Price junk removal jobs from the photos customers text you.",
     start_url: "/quote",
     display: "standalone",
-    background_color: "#f1f4f8",
-    theme_color: "#0f1623",
+    background_color: "#ffffff",
+    theme_color: "#0e4da4",
     icons: [
-      { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

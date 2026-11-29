@@ -1,11 +1,14 @@
 "use client";
 
+import { deviceId } from "./feedback";
+
 export async function postJson<T>(url: string, body: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // The device id lets the server give each phone its own daily allowance of AI requests.
+      headers: { "Content-Type": "application/json", "X-HaulCalc-Device": deviceId() },
       body: JSON.stringify(body),
     });
   } catch {
