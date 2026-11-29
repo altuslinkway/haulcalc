@@ -167,6 +167,11 @@ export function buildReminderMessage(settings: Settings, customerName: string, d
   ].join("\n\n");
 }
 
+/** Sent when leaving for the job. The reminder promises this text, so it's one tap. */
+export function buildOnTheWayMessage(settings: Settings, customerName: string): string {
+  return `${hello(settings, customerName)} We're on our way to you now. See you soon!`;
+}
+
 /**
  * At the door, before loading: the final price, and what was added if the
  * job grew. Getting a yes in writing is what keeps add-ons from being free.

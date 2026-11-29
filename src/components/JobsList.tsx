@@ -22,7 +22,15 @@ import {
 import type { JobRating, LearnedModel } from "@/lib/learning/learn";
 import { categoryById } from "@/lib/pricing/categories";
 import { calibrate, MIN_JOBS_FOR_CALIBRATION } from "@/lib/pricing/calibration";
-import { plusTax, buildFollowUpMessage, buildPriceChangeMessage, buildReminderMessage, buildThankYouMessage, smsHref } from "@/lib/pricing/message";
+import {
+  buildFollowUpMessage,
+  buildOnTheWayMessage,
+  buildPriceChangeMessage,
+  buildReminderMessage,
+  buildThankYouMessage,
+  plusTax,
+  smsHref,
+} from "@/lib/pricing/message";
 import type { FlatItem, Settings } from "@/lib/pricing/types";
 import {
   blankWhenZero,
@@ -365,6 +373,9 @@ function JobCard({
         <div className="mt-1 flex flex-wrap gap-x-6">
           <a className={textLink} href={smsHref(job.customerPhone, reminder)}>
             Text a reminder
+          </a>
+          <a className={textLink} href={smsHref(job.customerPhone, buildOnTheWayMessage(settings, job.customerName))}>
+            Text &quot;on our way&quot;
           </a>
           <button type="button" className={textLink} onClick={onReprice}>
             Change the price

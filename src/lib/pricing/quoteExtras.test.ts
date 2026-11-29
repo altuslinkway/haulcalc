@@ -5,6 +5,7 @@ import { DEFAULT_DETAILS, DEFAULT_SETTINGS } from "./defaults";
 import { computeQuote, taxOn } from "./engine";
 import {
   buildFollowUpMessage,
+  buildOnTheWayMessage,
   buildPriceChangeMessage,
   buildQuickQuoteMessage,
   buildQuoteMessage,
@@ -150,6 +151,7 @@ describe("texts after the quote", () => {
     expect(buildReminderMessage(s, "Dana", "Tue, Dec 1", "")).toContain("your junk pickup on Tue, Dec 1.");
     expect(buildReminderMessage(s, "Dana", null, "tomorrow morning")).toContain("your junk pickup tomorrow morning.");
     expect(buildReminderMessage(s, "", null, "")).toContain("Hi! Just confirming your junk pickup.");
+    expect(buildOnTheWayMessage(joes, "Dana")).toBe("Hi Dana! This is Joe's Hauling. We're on our way to you now. See you soon!");
   });
 
   it("asks for a yes before loading when the price changes at the door", () => {

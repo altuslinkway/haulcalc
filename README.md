@@ -29,7 +29,7 @@ Quote junk removal jobs from customer photos in seconds. Built for independent h
 Built for weekend haulers, not a CRM: each sent quote is a card that moves **Quoted → Booked → Done** (or "Didn't book").
 
 - **Quoted:** the card keeps the text you sent, counts the days with no answer, and writes a follow-up text with the quoted price.
-- **They booked:** optionally set the job day and arrival window, and send a reminder text with both. Booked jobs show as a badge on the Jobs tab until they're marked done.
+- **They booked:** optionally set the job day and arrival window, send a reminder text with both, and an "on our way" text when you leave. Booked jobs show as a badge on the Jobs tab until they're marked done.
 - **Change the price:** at the door, confirm the final price or tap what's been added (your flat-rate items, or anything typed in). It writes the "your total comes to $X, OK to go ahead?" text and updates the job, so extras get a yes before they're loaded.
 - **Mark done:** what you charged, how you were paid (cash, Venmo, card, not yet), the dump fee if you have the ticket, and for photo quotes how big the job really was (that rating feeds the learning below).
 - **The month at a glance:** money made, what you kept after dump fees, gas and helper pay, dump fees, and what's booked and coming up. Step back through earlier months.
