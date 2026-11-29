@@ -48,7 +48,19 @@ const scrollTo = (text, offset) =>
     [text, offset],
   );
 
+// Quick quote first, so the photo quote ends up on top of the Jobs list.
 await app.goto(`${base}/quote`);
+await app.getByRole("radio", { name: "Quick quote" }).click();
+await app.getByRole("radio", { name: /^1\/2/ }).click();
+await app.getByRole("button", { name: "More TV" }).click();
+await app.getByLabel("Name", { exact: true }).fill("Marcus");
+await scrollTo("How much junk?", 24);
+await settle();
+await app.screenshot({ path: "public/shots/quick.png" });
+await app.getByRole("button", { name: "Copy the message" }).click();
+
+await app.getByRole("button", { name: "Start a new quote" }).click();
+await app.getByRole("radio", { name: "From photos" }).click();
 await app.setInputFiles("input[type=file]", PHOTO);
 await app.waitForSelector('img[alt="Customer photo 1"]');
 await app.getByLabel("Name", { exact: true }).fill("Dana");
@@ -62,16 +74,7 @@ await settle();
 await app.screenshot({ path: "public/shots/quote.png" });
 await app.getByRole("button", { name: "Copy the message" }).click();
 
-await app.getByRole("button", { name: "Start a new quote" }).click();
-await app.getByRole("radio", { name: "Quick quote" }).click();
-await app.getByRole("radio", { name: /^1\/2/ }).click();
-await app.getByRole("button", { name: "More TV" }).click();
-await app.getByLabel("Name", { exact: true }).fill("Marcus");
-await scrollTo("How much junk?", 24);
-await settle();
-await app.screenshot({ path: "public/shots/quick.png" });
-await app.getByRole("button", { name: "Copy the message" }).click();
-
+// Jobs: one finished and paid, one booked with its day and arrival window.
 await app.getByRole("link", { name: /Jobs/ }).click();
 await app.waitForSelector("text=They booked");
 const marcus = app.locator("li", { hasText: "Marcus" });
@@ -79,7 +82,14 @@ await marcus.getByRole("button", { name: "They booked" }).click();
 await marcus.getByRole("button", { name: "Mark done" }).click();
 await app.getByRole("radio", { name: "Cash" }).click();
 await app.getByRole("button", { name: /^Save/ }).click();
-await app.locator("li", { hasText: "Dana" }).getByRole("button", { name: "They booked" }).click();
+const dana = app.locator("li", { hasText: "Dana" });
+await dana.getByRole("button", { name: "They booked" }).click();
+const jobDay = new Date(Date.now() + 2 * 86_400_000);
+await dana
+  .getByLabel("Job day")
+  .fill(`${jobDay.getFullYear()}-${String(jobDay.getMonth() + 1).padStart(2, "0")}-${String(jobDay.getDate()).padStart(2, "0")}`);
+await dana.getByLabel("Arrival window").fill("1 to 3 pm");
+await app.locator("h1").first().click();
 await scrollTo("Jobs", 20);
 await settle();
 await app.screenshot({ path: "public/shots/jobs.png" });

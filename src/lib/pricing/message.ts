@@ -1,3 +1,4 @@
+import { taxPctOf } from "./engine";
 import type { JobDetails, JobEstimate, Quote, Settings } from "./types";
 
 export type QuoteStyle = "range" | "single";
@@ -14,9 +15,6 @@ export function buildQuoteMessage(
   price?: number,
   discountPct = 0,
 ): string {
-  const greeting = details.customerName.trim() ? `Hi ${details.customerName.trim()}!` : "Hi!";
-  const from = settings.businessName.trim() ? ` This is ${settings.businessName.trim()}.` : "";
-
   const single = style === "single" || quote.total.low === quote.total.high;
   // A typed single price only counts while "single price" is chosen.
   const one = style === "single" ? (price ?? quote.suggested) : quote.suggested;
@@ -25,8 +23,8 @@ export function buildQuoteMessage(
   const label = quote.volume.sizeLabel.toLowerCase();
   const size = label ? ` (about ${label.endsWith("loads") ? "" : "a "}${label})` : "";
   const parts = [
-    `${greeting}${from} Thanks for sending the photos.`,
-    `Based on what we can see${size}, your price${forWhat(details)} is ${priceText}${off(discountPct)}, including ${included(details)}.`,
+    `${hello(settings, details.customerName)} Thanks for sending the photos.`,
+    `Based on what we can see${size}, your price${forWhat(details)} is ${priceText}${off(discountPct)}${plusTax(settings)}, including ${included(details)}.`,
   ];
 
   const prohibited = estimate.prohibitedItems.map((p) => midSentence(p.name));
@@ -39,7 +37,8 @@ export function buildQuoteMessage(
   }
 
   parts.push(
-    `That covers what's in the photos. We'll confirm the final price on site before we start, and it won't go over ${single ? "that" : "the top of that range"} unless there's more to take. Want to get on the schedule?`,
+    `That covers what's in the photos. We'll confirm the final price on site before we start, and it won't go over ${single ? "that" : "the top of that range"} unless there's more to take.`,
+    closing(settings, details),
   );
   return parts.join("\n\n");
 }
@@ -81,6 +80,35 @@ const forWhat = (details: JobDetails) => (details.curbside ? " for curbside pick
 const included = (details: JobDetails) =>
   details.curbside ? "loading from the curb, hauling and disposal" : "labor, loading, hauling and disposal";
 const off = (pct: number) => (pct > 0 ? ` (${Math.round(pct)}% off)` : "");
+const hello = (settings: Settings, customerName: string) =>
+  `${customerName.trim() ? `Hi ${customerName.trim()}!` : "Hi!"}${settings.businessName.trim() ? ` This is ${settings.businessName.trim()}.` : ""}`;
+const noEndDot = (text: string) => text.trim().replace(/[.\s]+$/, "");
+const sentence = (text: string) => (text.trim() ? (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`) : "");
+
+/** " plus 7% sales tax" for owners who charge it. */
+export function plusTax(settings: Settings): string {
+  const pct = taxPctOf(settings);
+  return pct > 0 ? ` plus ${Number(pct.toFixed(3))}% sales tax` : "";
+}
+
+/**
+ * How a quote ends: how to pay, how long the price holds, the owner's own
+ * line, and the ask. These are the things customers ask next, so the text
+ * answers them up front.
+ */
+function closing(settings: Settings, details: JobDetails): string {
+  const pay = noEndDot(settings.paymentInfo);
+  const days = Math.round(settings.quoteValidDays || 0);
+  const when = noEndDot(details.availability ?? "");
+  return [
+    pay ? `You pay when the job's done, with ${pay}.` : "",
+    days > 0 ? `This quote is good for ${days} day${days === 1 ? "" : "s"}.` : "",
+    sentence(settings.quoteNote ?? ""),
+    when ? `We can be there ${when}. Want that spot?` : "Want to get on the schedule?",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** The quote text for a quick quote, priced without photos. */
 export function buildQuickQuoteMessage(
@@ -90,12 +118,11 @@ export function buildQuickQuoteMessage(
   price: number,
   discountPct = 0,
 ): string {
-  const greeting = details.customerName.trim() ? `Hi ${details.customerName.trim()}!` : "Hi!";
-  const from = settings.businessName.trim() ? ` This is ${settings.businessName.trim()}.` : "";
   return [
-    `${greeting}${from} Thanks for reaching out.`,
-    `For ${what}${forWhat(details)}, your price is ${money(price)}${off(discountPct)}, including ${included(details)}.`,
-    "We'll confirm the final price on site before we start, and it won't go over that unless there's more to take. Want to get on the schedule?",
+    `${hello(settings, details.customerName)} Thanks for reaching out.`,
+    `For ${what}${forWhat(details)}, your price is ${money(price)}${off(discountPct)}${plusTax(settings)}, including ${included(details)}.`,
+    "We'll confirm the final price on site before we start, and it won't go over that unless there's more to take.",
+    closing(settings, details),
   ].join("\n\n");
 }
 
@@ -120,4 +147,40 @@ export function buildThankYouMessage(
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** A nudge for a quote that hasn't had an answer. `price` is the quoted price as text: "$430" or "$705–$810". */
+export function buildFollowUpMessage(settings: Settings, customerName: string, price: string): string {
+  return [
+    `${hello(settings, customerName)} Do you still want that junk hauled off?`,
+    `Your quote of ${price}${plusTax(settings)} still stands. If you have questions or the job has changed, just let us know. Otherwise, tell us a day that works and we'll get you on the schedule.`,
+  ].join("\n\n");
+}
+
+/** Sent the day before a booked job. `day` is already written out ("Tue, Dec 1"); `arrival` is the owner's own words. */
+export function buildReminderMessage(settings: Settings, customerName: string, day: string | null, arrival: string): string {
+  const window = noEndDot(arrival);
+  const when = `${day ? ` on ${day}` : ""}${window ? `${day ? "," : ""} ${window}` : ""}`;
+  return [
+    `${hello(settings, customerName)} Just confirming your junk pickup${when}.`,
+    "We'll text when we're on the way. Please have everything easy to get to, and reply here if anything changes.",
+  ].join("\n\n");
+}
+
+/**
+ * At the door, before loading: the final price, and what was added if the
+ * job grew. Getting a yes in writing is what keeps add-ons from being free.
+ */
+export function buildPriceChangeMessage(settings: Settings, customerName: string, total: number, added: string): string {
+  // "mattress, tire" reads better as "mattress and tire".
+  const what = joinList(
+    noEndDot(added)
+      .split(",")
+      .map((part) => part.trim().replace(/^and\s+/i, ""))
+      .filter(Boolean),
+  );
+  const price = `${money(total)}${plusTax(settings)}`;
+  return `${hello(settings, customerName)} ${
+    what ? `With ${what} added, your total comes to ${price}.` : `Now that we've seen everything, your final price is ${price}.`
+  } OK to go ahead?`;
 }

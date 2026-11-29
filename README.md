@@ -12,10 +12,12 @@ Quote junk removal jobs from customer photos in seconds. Built for independent h
    - **Flat-rate items**, as many as you like ($50 for a TV, $170 for a fridge). Charged their price on top of the load; their space counts toward trips but is never billed twice.
    - **Extras:** travel past your free miles, stairs per flight, and a per-ton charge for loads heavier than normal junk (concrete, dirt, shingles), never less than twice your dump fee.
    - **Curbside pickup:** one switch on the quote takes your curbside discount (25% to start) off the load and items, and drops stairs.
+   - **Other charges:** one-off lines typed in on the quote (same-day, a long carry, taking something apart). They're added in full, after any curbside discount.
+   - **Sales tax,** if you set a rate under My rates. It sits on top of the price: quotes say "plus 7% sales tax", and it's left out of what you'd keep. Off by default, since most states don't tax hauling.
    - **A range, not a guess.** It spreads around what's visible by how sure the AI is, leaves 10% room for what the photos don't show (20% for multi-room jobs or unclear photos), and applies any learned correction. The owner doesn't set any of this.
    - Never below the **minimum charge**; otherwise rounded to $5.
 5. **What you'd keep.** Dump fees by weight, gas for the drive and dump run, and helper pay come out of the price, with a heads-up when costs eat most of it.
-6. **Send it.** Text it straight to the customer's number (or copy it), and it's saved under **Jobs**.
+6. **Send it.** Text it straight to the customer's number (or copy it), and it's saved under **Jobs**. The text ends with what customers ask next: how to pay you, how long the quote is good for (14 days to start), your own line (say, "Licensed and insured") and, if you fill it in, when you can come. All of it is set under My rates → On every quote.
 7. **It gets smarter with every job** (see below).
 
 **No photos? Quick quote.** On the phone with a customer, tap the load size (items only, 1/8 up to Full, or several full loads), add flat-rate items and stairs, and the price is ready to text. Same pricing engine, one price, no AI.
@@ -26,10 +28,12 @@ Quote junk removal jobs from customer photos in seconds. Built for independent h
 
 Built for weekend haulers, not a CRM: each sent quote is a card that moves **Quoted → Booked → Done** (or "Didn't book").
 
-- **They booked:** optionally set the job day. Booked jobs show as a badge on the Jobs tab until they're marked done.
+- **Quoted:** the card keeps the text you sent, counts the days with no answer, and writes a follow-up text with the quoted price.
+- **They booked:** optionally set the job day and arrival window, and send a reminder text with both. Booked jobs show as a badge on the Jobs tab until they're marked done.
+- **Change the price:** at the door, confirm the final price or tap what's been added (your flat-rate items, or anything typed in). It writes the "your total comes to $X, OK to go ahead?" text and updates the job, so extras get a yes before they're loaded.
 - **Mark done:** what you charged, how you were paid (cash, Venmo, card, not yet), the dump fee if you have the ticket, and for photo quotes how big the job really was (that rating feeds the learning below).
 - **The month at a glance:** money made, what you kept after dump fees, gas and helper pay, dump fees, and what's booked and coming up. Step back through earlier months.
-- **Thank-you text:** one tap sends thanks, the total, your payment info and your Google review link (set under My rates → After the job).
+- **Thank-you text:** one tap sends thanks, the total, your payment info and your Google review link (both set under My rates).
 - **Backup:** everything lives on the phone, so My rates can save a backup file and restore it on another phone.
 
 ## How estimates improve over time
@@ -76,6 +80,16 @@ A short checklist for putting this in front of the public:
 3. **Try real jobs.** Run 15 to 20 real sets of customer photos through it and compare with what you'd have quoted. Nothing here replaces that.
 4. **Watch the cost.** Each photo quote is one AI call. The daily limits below cap the bill; `HAULCALC_MODEL` and `HAULCALC_EFFORT` trade accuracy for cost.
 5. **Keep dependencies patched.** `npm audit` should report no known vulnerabilities before each deploy.
+
+## Connecting the database (Supabase)
+
+Shared learning and the daily usage limits need a Postgres database. Any provider works; for Supabase:
+
+1. In the Supabase dashboard, open your project and click **Connect**. Copy the **Transaction pooler** connection string (port 6543) and put your database password in it.
+2. In Vercel, open the project's **Settings → Environment Variables** and add it as `DATABASE_URL` for Production. Add `ANTHROPIC_API_KEY` and `NEXT_PUBLIC_CONTACT_EMAIL` the same way if they aren't there yet.
+3. Redeploy, then open `/status` on your site. It checks the AI key, the database and the contact address on the live server and says what's missing.
+
+There's nothing to set up in the database: the two tables (`haulcalc_feedback`, `haulcalc_usage`) are created on first use. Both have row level security switched on with no policies, so they can't be read through Supabase's public API; only this server's own connection can use them.
 
 ## The look
 

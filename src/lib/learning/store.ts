@@ -27,7 +27,11 @@ const SCHEMA = `
     data jsonb not null
   );
   create index if not exists haulcalc_feedback_updated_at on haulcalc_feedback (updated_at desc);
+  alter table haulcalc_feedback enable row level security;
 `;
+// Row level security with no policies: only this server's own database login
+// can read or write. On Supabase that keeps the table out of the project's
+// public data API, which would otherwise expose it to anyone with the anon key.
 
 const isComplete = (r: Partial<FeedbackRecord>): r is FeedbackRecord => Array.isArray(r.aiLines) && typeof r.scope === "string";
 
@@ -39,7 +43,9 @@ export function createPostgresStore(db: Db): FeedbackStore {
     async upsert(id, deviceId, data) {
       await init();
       await db.query(
-        `insert into haulcalc_feedback (id, device_id, data) values ($1, $2, $3::jsonb)
+        // Cast through text: the postgres client would otherwise encode the JSON a second time and
+        // store it as one quoted string, which breaks the merge below.
+        `insert into haulcalc_feedback (id, device_id, data) values ($1, $2, $3::text::jsonb)
          on conflict (id) do update set data = haulcalc_feedback.data || excluded.data, updated_at = now()
          where haulcalc_feedback.device_id = excluded.device_id`,
         [id, deviceId, JSON.stringify(data)],

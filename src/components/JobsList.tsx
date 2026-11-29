@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { sendFeedback } from "@/lib/client/feedback";
 import { deleteJob, updateJob, useJobs, type JobOutcome, type PaidWith, type SavedJob } from "@/lib/client/jobsStore";
 import { saveSettings, useSettings } from "@/lib/client/settingsStore";
 import {
+  daysBetween,
+  FOLLOW_UP_AFTER_DAYS,
   jobKept,
   jobRevenue,
   monthKey,
@@ -12,6 +14,7 @@ import {
   monthsWithJobs,
   PAID_WITH,
   quotedPrice,
+  quotedPriceText,
   shiftMonth,
   summarizeMonth,
   type JobStatus,
@@ -19,9 +22,22 @@ import {
 import type { JobRating, LearnedModel } from "@/lib/learning/learn";
 import { categoryById } from "@/lib/pricing/categories";
 import { calibrate, MIN_JOBS_FOR_CALIBRATION } from "@/lib/pricing/calibration";
-import { buildThankYouMessage, smsHref } from "@/lib/pricing/message";
-import type { Settings } from "@/lib/pricing/types";
-import { buttonClass, linkClass, money, moneyRange, NumberField, PageTitle, Section, Tag } from "./ui";
+import { plusTax, buildFollowUpMessage, buildPriceChangeMessage, buildReminderMessage, buildThankYouMessage, smsHref } from "@/lib/pricing/message";
+import type { FlatItem, Settings } from "@/lib/pricing/types";
+import {
+  blankWhenZero,
+  buttonClass,
+  linkClass,
+  money,
+  moneyRange,
+  NumberField,
+  PageTitle,
+  parseOptionalNumber,
+  Section,
+  Tag,
+  TextArea,
+  TextField,
+} from "./ui";
 
 /** Save the outcome and, if this job was shared, add it to what all owners' quotes learn from. */
 function logOutcome(job: SavedJob, outcome: JobOutcome, patch: Partial<SavedJob>) {
@@ -47,8 +63,11 @@ export function JobsList() {
   const settings = useSettings();
   const [filter, setFilter] = useState<Filter>("all");
   const [finishing, setFinishing] = useState<string | null>(null);
+  const [repricing, setRepricing] = useState<string | null>(null);
+  const today = useToday();
   const shown = jobs.filter((j) => filter === "all" || j.status === filter);
   const finishingJob = jobs.find((j) => j.id === finishing);
+  const repricingJob = jobs.find((j) => j.id === repricing);
 
   return (
     <div className="space-y-6">
@@ -88,7 +107,14 @@ export function JobsList() {
       ) : (
         <ul className="divide-y divide-stone-200 border-b border-stone-200">
           {shown.map((job) => (
-            <JobCard key={job.id} job={job} settings={settings} onFinish={() => setFinishing(job.id)} />
+            <JobCard
+              key={job.id}
+              job={job}
+              settings={settings}
+              today={today}
+              onFinish={() => setFinishing(job.id)}
+              onReprice={() => setRepricing(job.id)}
+            />
           ))}
         </ul>
       )}
@@ -97,7 +123,10 @@ export function JobsList() {
       <YourAccuracy jobs={jobs} settings={settings} />
       <NetworkLearning settings={settings} />
 
-      {finishingJob && <DoneSheet key={finishingJob.id} job={finishingJob} onClose={() => setFinishing(null)} />}
+      {finishingJob && <DoneSheet key={finishingJob.id} job={finishingJob} settings={settings} onClose={() => setFinishing(null)} />}
+      {repricingJob && (
+        <PriceSheet key={repricingJob.id} job={repricingJob} settings={settings} onClose={() => setRepricing(null)} />
+      )}
     </div>
   );
 }
@@ -107,6 +136,18 @@ const noSubscribe = () => () => {};
 /** This month on the phone's clock. Unknown while the page is prerendered, so nothing reads the time then. */
 function useThisMonth(): string | null {
   return useSyncExternalStore(noSubscribe, () => monthKey(new Date()), () => null);
+}
+
+/** Today on the phone's clock (YYYY-MM-DD), for "3 days with no answer". Unknown while prerendering. */
+function useToday(): string | null {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    },
+    () => null,
+  );
 }
 
 function MoneyHero({ jobs }: { jobs: SavedJob[] }) {
@@ -175,7 +216,19 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { m
 const dayDate = (ymd: string) =>
   new Date(`${ymd}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
-function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Settings; onFinish: () => void }) {
+function JobCard({
+  job,
+  settings,
+  today,
+  onFinish,
+  onReprice,
+}: {
+  job: SavedJob;
+  settings: Settings;
+  today: string | null;
+  onFinish: () => void;
+  onReprice: () => void;
+}) {
   const status = STATUS[job.status];
   const price = job.status === "done" ? money(jobRevenue(job)) : job.sentPrice !== null ? money(job.sentPrice) : moneyRange(job.priceLow, job.priceHigh);
   const paidLabel = PAID_WITH.find((p) => p.value === job.paidWith)?.label;
@@ -183,8 +236,14 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
     job.status === "done" && job.doneAt
       ? `Done ${shortDate(job.doneAt)}${job.paidWith ? (job.paidWith === "unpaid" ? ", not paid yet" : `, paid by ${paidLabel?.toLowerCase()}`) : ""}`
       : job.status === "booked" && job.jobDate
-        ? `Booked for ${dayDate(job.jobDate)}`
-        : `Quoted ${shortDate(job.createdAt)}`;
+        ? `Booked for ${dayDate(job.jobDate)}${job.arrival.trim() ? `, ${job.arrival.trim()}` : ""}`
+        : `Quoted ${shortDate(job.createdAt)}${job.status === "quoted" && job.followedUpAt ? `, followed up ${shortDate(job.followedUpAt)}` : ""}`;
+  // Days since the quote went out, or since the last nudge.
+  const quietDays = job.status === "quoted" && today ? daysBetween(job.followedUpAt ?? job.createdAt, `${today}T12:00:00`) : 0;
+  const followUp = buildFollowUpMessage(settings, job.customerName, quotedPriceText(job));
+  const reminder = buildReminderMessage(settings, job.customerName, job.jobDate ? dayDate(job.jobDate) : null, job.arrival);
+  const textLink = `${linkClass} inline-flex min-h-11 items-center text-[15px]`;
+  const field = "mt-1 block min-h-11 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 text-base font-normal text-stone-900 placeholder:text-stone-500";
   const thanks = buildThankYouMessage(settings, job.customerName, jobRevenue(job), job.paidWith !== null && job.paidWith !== "unpaid");
   const primary = "inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-3 font-display text-base font-bold text-white active:bg-accent-deep";
   const secondary = "inline-flex min-h-11 items-center justify-center rounded-md border-[1.5px] border-stone-900 bg-white px-3 font-display text-base font-bold text-stone-900 active:bg-stone-100";
@@ -196,6 +255,7 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
           <p className="font-display text-lg leading-tight font-bold text-stone-900">{job.customerName || "Customer"}</p>
           <p className="mt-0.5 line-clamp-2 text-sm text-stone-600">{job.summary}</p>
           <p className="mt-0.5 text-sm text-stone-500">{when}</p>
+          {job.addedOnSite && <p className="mt-0.5 text-sm text-stone-600">Added on site: {job.addedOnSite}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <p className="font-display text-lg leading-tight font-bold tabular-nums">{price}</p>
@@ -204,15 +264,27 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
       </div>
 
       {job.status === "booked" && (
-        <label className="mt-3 flex items-center justify-between gap-3 text-[15px] font-semibold text-stone-800">
-          Job day
-          <input
-            type="date"
-            value={job.jobDate ?? ""}
-            onChange={(e) => updateJob(job.id, { jobDate: e.target.value || null })}
-            className="min-h-11 rounded-md border border-stone-400 bg-white px-3 text-base text-stone-900"
-          />
-        </label>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="block min-w-0 text-[13px] font-semibold text-stone-700">
+            Job day
+            <input
+              type="date"
+              value={job.jobDate ?? ""}
+              onChange={(e) => updateJob(job.id, { jobDate: e.target.value || null })}
+              className={field}
+            />
+          </label>
+          <label className="block min-w-0 text-[13px] font-semibold text-stone-700">
+            Arrival window
+            <input
+              type="text"
+              value={job.arrival}
+              placeholder="e.g. 1 to 3 pm"
+              onChange={(e) => updateJob(job.id, { arrival: e.target.value })}
+              className={field}
+            />
+          </label>
+        </div>
       )}
 
       <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2">
@@ -276,6 +348,40 @@ function JobCard({ job, settings, onFinish }: { job: SavedJob; settings: Setting
           </svg>
         </button>
       </div>
+
+      {job.status === "quoted" && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-4">
+          <a
+            className={textLink}
+            href={smsHref(job.customerPhone, followUp)}
+            onClick={() => updateJob(job.id, { followedUpAt: new Date().toISOString() })}
+          >
+            Send a follow-up
+          </a>
+          {quietDays >= FOLLOW_UP_AFTER_DAYS && <span className="text-sm text-stone-600">{quietDays} days with no answer</span>}
+        </div>
+      )}
+      {job.status === "booked" && (
+        <div className="mt-1 flex flex-wrap gap-x-6">
+          <a className={textLink} href={smsHref(job.customerPhone, reminder)}>
+            Text a reminder
+          </a>
+          <button type="button" className={textLink} onClick={onReprice}>
+            Change the price
+          </button>
+        </div>
+      )}
+      {job.message && (
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-bold text-stone-600">
+            The quote you sent
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="transition group-open:rotate-180" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <p className="mb-1 rounded-md bg-stone-100 px-3 py-2.5 text-sm leading-snug whitespace-pre-wrap text-stone-800">{job.message}</p>
+        </details>
+      )}
     </li>
   );
 }
@@ -287,18 +393,12 @@ const SIZE_RATINGS: { value: JobRating; label: string }[] = [
 ];
 
 /** After the job: what you charged, how you were paid, the dump fee, and (for photo quotes) how big it really was. */
-function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
+function DoneSheet({ job, settings, onClose }: { job: SavedJob; settings: Settings; onClose: () => void }) {
   const [price, setPrice] = useState(job.finalPrice ?? quotedPrice(job));
   const [paidWith, setPaidWith] = useState<PaidWith | null>(job.paidWith);
   const [dumpFee, setDumpFee] = useState<number | null>(job.dumpFeePaid);
   const [rating, setRating] = useState<JobRating | null>(job.outcome?.rating ?? null);
   const kept = jobKept(job, price, dumpFee);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   function save() {
     logOutcome(
@@ -319,25 +419,7 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
     `min-h-12 rounded-md px-1 font-display text-base font-bold ${on ? "bg-stone-900 text-white" : "border border-stone-400 bg-white text-stone-800"}`;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/50" onClick={onClose}>
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Job done: ${job.customerName || "customer"}`}
-        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-lg bg-white px-4 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-stone-300" aria-hidden />
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-[28px] leading-none font-extrabold">Job done: {job.customerName || "customer"}</h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="-mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md active:bg-stone-100">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-5">
+    <Sheet title={`Job done: ${job.customerName || "customer"}`} onClose={onClose}>
           <NumberField
             big
             label="What did you charge?"
@@ -345,7 +427,7 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
             value={price}
             onChange={setPrice}
             inputMode="numeric"
-            hint={`You quoted ${job.sentPrice !== null ? money(job.sentPrice) : moneyRange(job.priceLow, job.priceHigh)}`}
+            hint={`You quoted ${quotedPriceText(job)}${plusTax(settings)}`}
           />
 
           <div>
@@ -363,7 +445,8 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
             label="Dump fee you paid"
             prefix="$"
             value={dumpFee ?? 0}
-            format={(n) => (n > 0 ? String(n) : "")}
+            format={blankWhenZero}
+            parse={parseOptionalNumber}
             onChange={(n) => setDumpFee(n > 0 ? n : null)}
             hint={`Optional. Leave it blank to use your rough ${money(job.estCosts.dump)}.`}
           />
@@ -385,9 +468,129 @@ function DoneSheet({ job, onClose }: { job: SavedJob; onClose: () => void }) {
           <button type="button" className={`${buttonClass.primary} min-h-14 w-full text-lg`} onClick={save}>
             Save. You kept about {money(kept)}
           </button>
+    </Sheet>
+  );
+}
+
+/** A panel that slides up over the list for one job. */
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/50" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-lg bg-white px-4 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-stone-300" aria-hidden />
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-[28px] leading-none font-extrabold">{title}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="-mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md active:bg-stone-100">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         </div>
+        <div className="mt-4 space-y-5">{children}</div>
       </section>
     </div>
+  );
+}
+
+/** "Couch" reads wrong mid-sentence; "TV" should stay as is. */
+const midSentence = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
+
+/**
+ * At the door, before loading: settle the final price, add what wasn't in the
+ * quote, and text it for a yes. Add-ons done for free are where jobs lose money.
+ */
+function PriceSheet({ job, settings, onClose }: { job: SavedJob; settings: Settings; onClose: () => void }) {
+  const [base, setBase] = useState(quotedPrice(job));
+  const [added, setAdded] = useState("");
+  const [extra, setExtra] = useState(0);
+  // Hand edits stick until the generated text changes underneath them.
+  const [edit, setEdit] = useState<{ base: string; text: string } | null>(null);
+  const total = base + extra;
+  const generated = buildPriceChangeMessage(settings, job.customerName, total, added);
+  const message = edit?.base === generated ? edit.text : generated;
+
+  const addItem = (item: FlatItem) => {
+    setAdded((a) => (a.trim() ? `${a.trim()}, ${midSentence(item.name)}` : midSentence(item.name)));
+    setExtra((e) => e + item.price);
+  };
+  const save = () => {
+    updateJob(job.id, { sentPrice: total, addedOnSite: [job.addedOnSite, added.trim()].filter(Boolean).join(", ") });
+    onClose();
+  };
+
+  return (
+    <Sheet title={`Price on site: ${job.customerName || "customer"}`} onClose={onClose}>
+      <NumberField
+        big
+        label="Price for what you quoted"
+        prefix="$"
+        value={base}
+        onChange={setBase}
+        inputMode="numeric"
+        hint={`You quoted ${quotedPriceText(job)}${plusTax(settings)}`}
+      />
+
+      <div>
+        <p className="text-[15px] font-semibold text-stone-900">More to take than you quoted?</p>
+        {settings.flatItems.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {settings.flatItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="min-h-11 rounded-md border border-stone-400 bg-white px-2.5 text-[15px] font-semibold text-stone-900 active:bg-stone-100"
+                onClick={() => addItem(item)}
+              >
+                {item.name} <span className="font-normal text-stone-500 tabular-nums">+{money(item.price)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 grid grid-cols-[1fr_7rem] gap-3">
+          <TextField label="What's added" placeholder="e.g. the shed" value={added} onChange={setAdded} />
+          <NumberField
+            label="Add to the price"
+            prefix="$"
+            value={extra}
+            format={blankWhenZero}
+            parse={parseOptionalNumber}
+            onChange={setExtra}
+            inputMode="numeric"
+          />
+        </div>
+      </div>
+
+      <p className="flex items-baseline justify-between gap-3 border-t-2 border-stone-900 pt-2 font-display text-2xl font-bold">
+        <span>{extra > 0 ? "New total" : "Final price"}</span>
+        <span className="tabular-nums">
+          {money(total)}
+          {plusTax(settings) && <span className="font-sans text-sm font-normal text-stone-500"> plus tax</span>}
+        </span>
+      </p>
+
+      <TextArea label="Text for their OK" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={4} />
+
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <a className={`${buttonClass.primary} min-h-14 text-lg`} href={smsHref(job.customerPhone, message)} onClick={save}>
+          Text it for their OK
+        </a>
+        <button type="button" className={`${buttonClass.secondary} min-h-14`} onClick={save}>
+          Just save
+        </button>
+      </div>
+    </Sheet>
   );
 }
 

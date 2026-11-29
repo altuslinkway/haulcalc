@@ -14,7 +14,22 @@ import { LOAD_SIZES } from "@/lib/pricing/engine";
 import { applyRateCard, freshId } from "@/lib/pricing/rateCard";
 import { CONTACT_EMAIL } from "@/lib/site";
 import type { Settings, TrailerPreset } from "@/lib/pricing/types";
-import { buttonClass, inputClass, linkClass, money, NumberField, PageTitle, Section, Select, Stepper, TextField, Toggle } from "./ui";
+import {
+  blankWhenZero,
+  buttonClass,
+  inputClass,
+  linkClass,
+  money,
+  NumberField,
+  PageTitle,
+  parseOptionalNumber,
+  Section,
+  Select,
+  Stepper,
+  TextArea,
+  TextField,
+  Toggle,
+} from "./ui";
 
 type Update = (fn: (draft: Settings) => void) => void;
 
@@ -185,14 +200,49 @@ export function SettingsForm() {
         />
       </Section>
 
-      <Section title="After the job" subtitle="Goes in the thank-you text you send when a job's done.">
+      <Section title="On every quote" subtitle="What customers ask next, answered in the text you send.">
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField
+              label="Quote is good for"
+              suffix="days"
+              value={settings.quoteValidDays}
+              format={blankWhenZero}
+              parse={parseOptionalNumber}
+              inputMode="numeric"
+              onChange={(v) => update((s) => void (s.quoteValidDays = Math.min(365, Math.round(v))))}
+              hint="Blank leaves it out."
+            />
+            <NumberField
+              label="Sales tax"
+              suffix="%"
+              value={settings.taxPct}
+              format={blankWhenZero}
+              parse={parseOptionalNumber}
+              onChange={(v) => update((s) => void (s.taxPct = Math.min(25, v)))}
+              hint="Only if your state taxes hauling."
+            />
+          </div>
           <TextField
             label="How customers can pay you"
-            placeholder="e.g. Venmo @joes-hauling"
+            placeholder="e.g. cash or Venmo @joes-hauling"
+            hint="Goes in the quote and in the thank-you text."
             value={settings.paymentInfo}
             onChange={(v) => update((s) => void (s.paymentInfo = v))}
           />
+          <TextArea
+            label="Your own line"
+            placeholder="e.g. Licensed and insured. Free to reschedule with a day's notice."
+            hint="Added to every quote. Leave it blank for none."
+            rows={2}
+            value={settings.quoteNote}
+            onChange={(v) => update((s) => void (s.quoteNote = v))}
+          />
+        </div>
+      </Section>
+
+      <Section title="After the job" subtitle="Goes in the thank-you text you send when a job's done.">
+        <div className="space-y-3">
           <TextField
             label="Your review link"
             hint="Your Google Business review link. More reviews, more calls."

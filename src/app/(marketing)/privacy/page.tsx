@@ -21,7 +21,7 @@ export default function PrivacyPage() {
       <ReadingSection title="What stays on your phone">
         <p>
           Everything you enter in My rates and everything under Jobs is saved in your phone&apos;s browser and nowhere else. That
-          includes customer names, phone numbers, prices and what you were paid. We never receive it and can&apos;t see it.
+          includes customer names, phone numbers, prices, the quotes you sent and what you were paid. We never receive it and can&apos;t see it.
         </p>
         <p>
           That also means it&apos;s yours to look after. Clearing your browser&apos;s data, or switching phones, removes it. My

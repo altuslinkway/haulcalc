@@ -22,7 +22,8 @@ export default function TermsPage() {
         </p>
         <p>
           Every quote you send is yours. Check it before you send it, and confirm the price on site before you start work. You are
-          responsible for the prices you quote, the work you do and following the laws and disposal rules where you operate.
+          responsible for the prices you quote, the work you do, any sales tax you owe and following the laws and disposal rules
+          where you operate.
         </p>
       </ReadingSection>
 

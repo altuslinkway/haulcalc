@@ -51,6 +51,14 @@ export interface SavedJob {
   status: JobStatus;
   /** The day it's booked for, if the owner set one (YYYY-MM-DD). */
   jobDate: string | null;
+  /** When they'll show up that day, in the owner's words ("1 to 3 pm"). */
+  arrival: string;
+  /** The quote text as it was sent, so there's a record of what was promised. */
+  message: string;
+  /** When the owner last nudged a quote that hadn't been answered. */
+  followedUpAt: string | null;
+  /** What was added at the door, once the price was changed on site. */
+  addedOnSite: string;
   /** When it was marked done; the money counts toward that month. */
   doneAt: string | null;
   finalPrice: number | null;
@@ -102,6 +110,10 @@ export function normalizeJob(saved: unknown): SavedJob | null {
     },
     status,
     jobDate: typeof j.jobDate === "string" && j.jobDate ? j.jobDate : null,
+    arrival: str(j.arrival),
+    message: str(j.message),
+    followedUpAt: typeof j.followedUpAt === "string" ? j.followedUpAt : null,
+    addedOnSite: str(j.addedOnSite),
     doneAt: typeof j.doneAt === "string" ? j.doneAt : status === "done" ? j.createdAt : null,
     finalPrice: numOrNull(j.finalPrice) ?? numOrNull(outcome?.finalPrice),
     paidWith: j.paidWith && PAID_WITH.some((p) => p.value === j.paidWith) ? j.paidWith : null,
@@ -180,3 +192,22 @@ export function monthsWithJobs(jobs: SavedJob[], currentMonth: string): string[]
   for (const j of jobs) if (j.status === "done" && j.doneAt) keys.add(monthKey(j.doneAt));
   return [...keys].sort().reverse();
 }
+
+/** The quoted price as the customer saw it: "$430" or "$705–$810". */
+export function quotedPriceText(job: SavedJob): string {
+  const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+  if (job.sentPrice !== null) return money(job.sentPrice);
+  return job.priceLow === job.priceHigh ? money(job.priceLow) : `${money(job.priceLow)}–${money(job.priceHigh)}`;
+}
+
+/** Whole days between two moments on the phone's calendar (yesterday evening to this morning is 1). */
+export function daysBetween(from: Date | string, to: Date | string): number {
+  const day = (d: Date | string) => {
+    const x = typeof d === "string" ? new Date(d) : d;
+    return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  };
+  return Math.round((day(to) - day(from)) / 86_400_000);
+}
+
+/** A quote this many days old with no answer is worth a nudge. */
+export const FOLLOW_UP_AFTER_DAYS = 2;

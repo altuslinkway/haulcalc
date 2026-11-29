@@ -53,8 +53,14 @@ export interface Settings {
   prohibitedItems: string[];
   /** Asked on every job, in the photo request you send customers. */
   standardQuestions: string[];
-  /** How customers can pay you (a Venmo, Cash App or Zelle name), for the thank-you text. */
+  /** How customers can pay you (cash, a Venmo or Zelle name), for the quote and the thank-you text. */
   paymentInfo: string;
+  /** Days a quote stays good, said in the quote text. 0 leaves it out. */
+  quoteValidDays: number;
+  /** Sales tax added on top of the price, for owners in states that tax hauling. 0 for none. */
+  taxPct: number;
+  /** The owner's own line on every quote: licensed and insured, a reschedule policy, and so on. */
+  quoteNote: string;
   /** Your Google (or other) review link, so the thank-you text can ask for a review. */
   reviewLink: string;
 
@@ -121,6 +127,15 @@ export interface JobDetails {
   stairsFlights: number | null;
   /** The customer brings everything to the curb or driveway: cheaper, and no stairs. */
   curbside: boolean;
+  /** One-off charges for this job: same-day, a long carry, taking something apart. */
+  extraCharges: ExtraCharge[];
+  /** When the owner can come ("Tuesday between 1 and 3"), said in the quote text. */
+  availability: string;
+}
+
+export interface ExtraCharge {
+  label: string;
+  amount: number;
 }
 
 export interface Range {
@@ -152,7 +167,10 @@ export interface Quote {
   };
   lines: QuoteLine[];
   minimumApplied: boolean;
+  /** Before sales tax. */
   total: Range;
+  /** Sales tax on top of the total, when the owner charges it. */
+  tax: { pct: number; amount: Range } | null;
   /** Midpoint rounded to $5: a single number to quote if the owner prefers. */
   suggested: number;
   costs: { dump: Range; gas: Range; helpers: Range; total: Range };

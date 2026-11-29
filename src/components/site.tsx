@@ -62,14 +62,14 @@ export function SiteFooter() {
 }
 
 /** A plain reading page (privacy, terms): a title, when it was last changed, then short sections. */
-export function ReadingPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
+export function ReadingPage({ title, updated, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader />
       <main className={`${SITE_WIDTH} flex-1 py-12`}>
         <div className="max-w-[44rem]">
           <h1 className="font-display text-[clamp(34px,5vw,48px)] leading-none font-extrabold tracking-[-0.01em]">{title}</h1>
-          <p className="mt-2 text-[15px] text-stone-500">Last updated {updated}</p>
+          {updated && <p className="mt-2 text-[15px] text-stone-500">Last updated {updated}</p>}
           <div className="mt-8 space-y-8 text-[17px] leading-relaxed text-stone-800">{children}</div>
         </div>
       </main>

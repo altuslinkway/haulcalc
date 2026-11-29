@@ -32,7 +32,7 @@ const steps = [
   },
   {
     title: "Text it back",
-    text: "The quote is written for you: the price, what's included and anything you won't take. Change what you like and send it from your own number.",
+    text: "The quote is written for you: the price, what's included, how long it's good for and anything you won't take. Change what you like and send it from your own number.",
   },
 ];
 
@@ -50,12 +50,20 @@ const whatsInIt = [
     text: "Every quote shows what's left after dump fees, gas and helper pay, before you send it.",
   },
   {
-    title: "Curbside and discounts",
-    text: "One switch takes your curbside discount off when they bring it to the curb. Add a percent off for a repeat customer.",
+    title: "Discounts and one-off charges",
+    text: "One switch takes your curbside discount off. Add a percent off for a repeat customer, or a charge for same-day, a long carry or taking something apart.",
   },
   {
-    title: "Thank-you texts",
-    text: "When the job's done, one tap sends the total, how to pay you and your review link.",
+    title: "A quote that answers what's next",
+    text: "Every quote says how long the price is good, how to pay you and when you can come. If you charge sales tax, set the rate once and every quote names it.",
+  },
+  {
+    title: "More junk than they said",
+    text: "At the door, tap what's been added and text the new total. You get a yes in writing before anything extra goes on the trailer.",
+  },
+  {
+    title: "Follow-ups, reminders and thank-yous",
+    text: "Jobs shows when a quote has gone quiet and writes the follow-up. There's a reminder for the day before, and a thank-you with the total and your review link.",
   },
   {
     title: "It learns from your jobs",
@@ -75,6 +83,10 @@ const questions = [
   {
     q: "What does it cost?",
     a: "It's free. Photo quotes have a daily limit to keep the running costs under control. Quick quotes have no limit.",
+  },
+  {
+    q: "What about sales tax?",
+    a: "Some states tax junk removal and most don't. If yours does, set your rate in My rates: every quote then says plus tax, and the tax is left out of what you keep. Whether you owe it is between you and your state.",
   },
   {
     q: "Do my customers need to download anything?",
@@ -172,15 +184,16 @@ export default function HomePage() {
           </div>
           <div className="grid items-center gap-8 border-t-2 border-stone-900 py-12 md:grid-cols-2 md:gap-14">
             <div className="md:order-2">
-              <h2 className={H2}>See what you made this month</h2>
+              <h2 className={H2}>Follow each quote to paid</h2>
               <p className="mt-3 max-w-[32em] text-[17px] leading-relaxed text-stone-700">
-                Mark a quote booked, then done, and enter what you charged. HaulCalc adds up the month and what you kept after dump
+                Every quote you send lands in Jobs with the text you sent. Nudge the quiet ones, set the day and arrival window
+                when they book, and mark it done when you&apos;re paid. HaulCalc adds up the month and what you kept after dump
                 fees, gas and helper pay.
               </p>
             </div>
             <Shot
               src={jobsShot}
-              alt="The Jobs screen: money made this month, what you kept, dump fees and booked work, above a list of quoted, booked and finished jobs."
+              alt="The Jobs screen: money made this month, what you kept, dump fees and booked work, above a booked job with its day, arrival window and a reminder text."
             />
           </div>
         </section>

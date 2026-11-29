@@ -1,6 +1,6 @@
 import { capacityOf, EIGHTH, LOAD_SIZES } from "./engine";
 import { lineForCategory, lineForItem } from "./estimate";
-import type { EstimateLine, JobEstimate, Settings } from "./types";
+import type { EstimateLine, ExtraCharge, JobEstimate, Settings } from "./types";
 
 // A quick quote: no photos, the owner taps the load size and items while the
 // customer is on the phone. It runs through the same pricing as a photo quote.
@@ -40,8 +40,19 @@ export function quickEstimate(settings: Settings, pick: QuickPick): JobEstimate 
   };
 }
 
-/** "a 1/2 load, a TV and 2 mattresses", for the customer text and the Jobs list. */
-export function quickSummary(settings: Settings, pick: QuickPick): string {
+/**
+ * "a 1/2 load, a TV and mattress ×2", for the customer text and the Jobs list.
+ * One-off charges follow as extras: "a 1/2 load, plus same-day".
+ */
+export function quickSummary(settings: Settings, pick: QuickPick, charges: ExtraCharge[] = []): string {
+  const base = baseSummary(settings, pick);
+  const extras = joinList(charges.filter((c) => c.amount > 0 && c.label.trim()).map((c) => midSentence(c.label.trim())));
+  return base && extras ? `${base}, plus ${extras}` : base || extras;
+}
+
+const joinList = (parts: string[]) => (parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+function baseSummary(settings: Settings, pick: QuickPick): string {
   const parts: string[] = [];
   if (pick.fraction > 0) parts.push(loadWords(pick.fraction, false));
   for (const item of settings.flatItems) {
@@ -49,8 +60,7 @@ export function quickSummary(settings: Settings, pick: QuickPick): string {
     const name = midSentence(item.name);
     if (n > 0) parts.push(n === 1 ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : `${name} ×${n}`);
   }
-  if (parts.length === 0) return "";
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return joinList(parts);
 }
 
 /** "Couch" reads wrong mid-sentence; "TV" should stay as is. */

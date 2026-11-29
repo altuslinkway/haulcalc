@@ -31,6 +31,8 @@ const DUMP_RUN_HOURS = 0.75;
 const DUMP_RUN_MILES = 10;
 /** Warn when dump fees, gas and helpers would eat more than this share of the price. */
 const LOW_KEEP_SHARE = 0.3;
+/** No US sales tax comes close; anything higher is a typo. */
+const MAX_TAX_PCT = 25;
 
 const round = (n: number) => Math.round(n);
 const roundTo5 = (n: number) => Math.round(n / 5) * 5;
@@ -43,6 +45,16 @@ const yards = (n: number) => Math.round(n * 10) / 10;
 /** Trailer space the math uses. A blank or zero size in settings would otherwise divide by zero. */
 export function capacityOf(settings: Settings): number {
   return Math.max(1, settings.trailer.cubicYards || 0);
+}
+
+/** The owner's sales tax rate, kept within reason. */
+export function taxPctOf(settings: Settings): number {
+  return Math.min(MAX_TAX_PCT, Math.max(0, settings.taxPct || 0));
+}
+
+/** Sales tax on a price, to the cent. */
+export function taxOn(price: number, pct: number): number {
+  return Math.round(price * pct) / 100;
 }
 
 /** The 1/8 "minimum load" many rate cards list: priced on the line between your minimum and your 1/4 price. */
@@ -248,10 +260,18 @@ export function computeQuote(settings: Settings, estimate: JobEstimate, details:
     lines.push({ label: "Heavy load", detail: `${money(heavyRate)} a ton over normal junk`, amount: heavy });
   }
 
+  // One-off charges the owner typed in for this job.
+  for (const charge of details.extraCharges ?? []) {
+    if (!(charge.amount > 0)) continue;
+    lines.push({ label: charge.label.trim() || "Other charge", detail: "Added by you", amount: fixed(round(charge.amount)) });
+  }
+
   const subtotal = { low: roundTo5(sum(lines, (l) => l.amount.low)), high: roundTo5(sum(lines, (l) => l.amount.high)) };
   const minimumApplied = subtotal.low < settings.minimumCharge;
   const total = range(Math.max(subtotal.low, settings.minimumCharge), Math.max(subtotal.high, settings.minimumCharge));
   const suggested = total.low === total.high ? total.low : roundTo5((total.low + total.high) / 2);
+  const taxPct = taxPctOf(settings);
+  const tax = taxPct > 0 ? { pct: taxPct, amount: range(taxOn(total.low, taxPct), taxOn(total.high, taxPct)) } : null;
 
   // ---- What you'd keep (a smaller job means both a lower price and lower costs) ----
   const costFor = (s: "low" | "high") => {
@@ -307,6 +327,7 @@ export function computeQuote(settings: Settings, estimate: JobEstimate, details:
     lines,
     minimumApplied,
     total,
+    tax,
     suggested,
     costs: {
       dump: range(round(lo.dump), round(hi.dump)),

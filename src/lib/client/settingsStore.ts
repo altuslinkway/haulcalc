@@ -20,6 +20,9 @@ export function withDefaults(saved: unknown): Settings {
     learning: { ...d.learning, ...s.learning },
     paymentInfo: typeof s.paymentInfo === "string" ? s.paymentInfo : "",
     reviewLink: typeof s.reviewLink === "string" ? s.reviewLink : "",
+    quoteValidDays: typeof s.quoteValidDays === "number" && s.quoteValidDays >= 0 ? s.quoteValidDays : d.quoteValidDays,
+    taxPct: typeof s.taxPct === "number" && s.taxPct >= 0 ? s.taxPct : 0,
+    quoteNote: typeof s.quoteNote === "string" ? s.quoteNote : "",
     calibrationPct: s.calibrationPct ?? null,
   };
 }

@@ -10,7 +10,7 @@ import { confirmPrices, usePricesConfirmed } from "@/lib/client/onboarding";
 import { preparePhoto, type Photo } from "@/lib/client/photos";
 import { saveSettings, useSettings } from "@/lib/client/settingsStore";
 import { DEFAULT_DETAILS, TRAILERS } from "@/lib/pricing/defaults";
-import { capacityOf, computeQuote, EIGHTH, LOAD_SIZES, loadPrice } from "@/lib/pricing/engine";
+import { capacityOf, computeQuote, EIGHTH, LOAD_SIZES, loadPrice, taxOn } from "@/lib/pricing/engine";
 import { setLoadSize } from "@/lib/pricing/estimate";
 import {
   buildPhotoRequestMessage,
@@ -23,6 +23,7 @@ import { EMPTY_PICK, quickEstimate, quickSummary, type QuickPick } from "@/lib/p
 import type { JobDetails, JobEstimate, Quote, Range, Settings } from "@/lib/pricing/types";
 import { ItemsEditor } from "./ItemsEditor";
 import {
+  blankWhenZero,
   buttonClass,
   inputClass,
   linkClass,
@@ -30,6 +31,7 @@ import {
   moneyRange,
   NumberField,
   PageTitle,
+  parseOptionalNumber,
   Section,
   Segmented,
   Stepper,
@@ -49,7 +51,7 @@ const newId = () => crypto.randomUUID();
 const mid = (r: { low: number; high: number }) => Math.round((r.low + r.high) / 2);
 
 /** The parts of a saved job that are the same however it was priced. */
-function jobBase(details: JobDetails, quote: Quote, total: Range): Omit<SavedJob, "id" | "summary" | "source" | "sentPrice" | "aiCubicYards" | "quotedCubicYards" | "calibrationPct" | "shared" | "trailerCubicYards"> {
+function jobBase(details: JobDetails, quote: Quote, total: Range, message: string): Omit<SavedJob, "id" | "summary" | "source" | "sentPrice" | "aiCubicYards" | "quotedCubicYards" | "calibrationPct" | "shared" | "trailerCubicYards"> {
   return {
     createdAt: new Date().toISOString(),
     customerName: details.customerName.trim(),
@@ -59,6 +61,10 @@ function jobBase(details: JobDetails, quote: Quote, total: Range): Omit<SavedJob
     estCosts: { dump: mid(quote.costs.dump), gas: mid(quote.costs.gas), helpers: mid(quote.costs.helpers) },
     status: "quoted",
     jobDate: null,
+    arrival: "",
+    message,
+    followedUpAt: null,
+    addedOnSite: "",
     doneAt: null,
     finalPrice: null,
     paidWith: null,
@@ -92,7 +98,7 @@ export function QuoteFlow() {
   );
   const quick = useMemo(() => {
     const e = quickEstimate(settings, pick);
-    return { estimate: e, quote: computeQuote(settings, e, details), what: quickSummary(settings, pick) };
+    return { estimate: e, quote: computeQuote(settings, e, details), what: quickSummary(settings, pick, details.extraCharges) };
   }, [settings, pick, details]);
   const setDetail = <K extends keyof JobDetails>(key: K, value: JobDetails[K]) =>
     setDetails((d) => ({ ...d, [key]: value }));
@@ -154,12 +160,12 @@ export function QuoteFlow() {
   }
 
   /** Save the sent quote to Jobs and, if the owner shares data, send the AI's guess next to their corrections. */
-  function recordSent(sentPrice: number | null, total: Range) {
+  function recordSent(sentPrice: number | null, total: Range, message: string) {
     if (!estimate || !quote || !aiEstimate) return;
     const totalCy = (e: JobEstimate) => e.lines.reduce((s, l) => s + l.cubicYards, 0);
     const shared = settings.learning.shareData;
     saveJob({
-      ...jobBase(details, quote, total),
+      ...jobBase(details, quote, total, message),
       id: quoteId,
       summary: estimate.summary,
       source: "photos",
@@ -186,10 +192,10 @@ export function QuoteFlow() {
   }
 
   /** Quick quotes go to Jobs too. There's no AI guess in them, so nothing goes to shared learning. */
-  function recordQuickSent(sentPrice: number | null, total: Range) {
+  function recordQuickSent(sentPrice: number | null, total: Range, message: string) {
     const cy = quick.estimate.lines.reduce((s, l) => s + l.cubicYards, 0);
     saveJob({
-      ...jobBase(details, quick.quote, total),
+      ...jobBase(details, quick.quote, total, message),
       id: (quickId.current ??= newId()),
       summary: `Quick quote: ${quick.what}`,
       source: "quick",
@@ -409,6 +415,7 @@ export function QuoteFlow() {
                 key={quoteId}
                 quote={quote}
                 details={details}
+                onDetails={setDetails}
                 allowRange
                 build={(style, price, offer, pct) => buildQuoteMessage(settings, estimate, details, offer, style, price, pct)}
                 onSent={recordSent}
@@ -469,11 +476,11 @@ function QuickQuote({
   estimate: JobEstimate;
   quote: Quote;
   what: string;
-  onSent: (sentPrice: number | null, total: Range) => void;
+  onSent: (sentPrice: number | null, total: Range, message: string) => void;
   onReset: () => void;
 }) {
   const setCount = (id: string, n: number) => onPick({ ...pick, items: { ...pick.items, [id]: Math.max(0, n) } });
-  const empty = estimate.lines.length === 0;
+  const empty = estimate.lines.length === 0 && !details.extraCharges.some((c) => c.amount > 0);
 
   return (
     <>
@@ -543,6 +550,9 @@ function QuickQuote({
             </Link>
           </p>
         )}
+        <div className="border-t border-stone-200 pt-3">
+          <ExtraCharges details={details} onChange={onDetails} />
+        </div>
       </Section>
 
       {empty && (
@@ -558,9 +568,10 @@ function QuickQuote({
           <SendQuote
             quote={quote}
             details={details}
+            onDetails={onDetails}
             allowRange={false}
-            build={(_, price, __, pct) => buildQuickQuoteMessage(settings, details, what, price, pct)}
-            caption={`${what[0].toUpperCase() + what.slice(1)}${quote.minimumApplied ? ", your minimum" : ""}`}
+            build={(_, price, __, pct) => buildQuickQuoteMessage(settings, details, what || "the job", price, pct)}
+            caption={`${what ? what[0].toUpperCase() + what.slice(1) : "Charges only"}${quote.minimumApplied ? ", your minimum" : ""}`}
             onSent={onSent}
           />
           <button type="button" className={`${buttonClass.secondary} w-full`} onClick={onReset}>
@@ -747,6 +758,7 @@ function PriceHero({
         } past jobs`
       : "",
     quote.minimumApplied ? "Raised to your minimum charge" : "",
+    quote.tax ? `Plus ${quote.tax.pct}% sales tax` : "",
   ].filter(Boolean);
 
   return (
@@ -877,6 +889,8 @@ function Adjust({
           />
         </div>
 
+        <ExtraCharges details={details} onChange={onDetailsChange} />
+
         {estimate.prohibitedItems.length > 0 && (
           <div>
             <p className="mb-1.5 text-[15px] font-semibold text-stone-900">Flagged as something you won&apos;t take</p>
@@ -900,6 +914,76 @@ function Adjust({
         )}
       </div>
     </Section>
+  );
+}
+
+/** One-off charges for this job that aren't in My rates: same-day, a long carry, taking something apart. */
+function ExtraCharges({ details, onChange }: { details: JobDetails; onChange: (d: JobDetails) => void }) {
+  const [label, setLabel] = useState("");
+  const [amount, setAmount] = useState("");
+  const charges = details.extraCharges;
+  const dollars = Number(amount.replace(/[$,\s]/g, ""));
+  const ready = label.trim() !== "" && amount.trim() !== "" && Number.isFinite(dollars) && dollars > 0;
+  const add = () => {
+    if (!ready) return;
+    onChange({ ...details, extraCharges: [...charges, { label: label.trim(), amount: Math.round(dollars) }] });
+    setLabel("");
+    setAmount("");
+  };
+
+  return (
+    <div>
+      <p className="text-[15px] font-semibold text-stone-900">Other charges</p>
+      <p className="text-xs text-stone-500">Just for this job, like same-day, a long carry or taking something apart.</p>
+      {charges.length > 0 && (
+        <ul className="mt-1 divide-y divide-stone-200">
+          {charges.map((c, i) => (
+            <li key={`${c.label}-${i}`} className="flex min-h-11 items-center justify-between gap-2 text-[15px]">
+              <span className="min-w-0 truncate">{c.label}</span>
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="tabular-nums">{money(c.amount)}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${c.label}`}
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-stone-500 active:bg-stone-100"
+                  onClick={() => onChange({ ...details, extraCharges: charges.filter((_, j) => j !== i) })}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="mt-2 flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          className={`${inputClass} flex-1`}
+          placeholder="What for"
+          aria-label="Other charge, what for"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <input
+          className={`${inputClass} !w-20 shrink-0`}
+          placeholder="$"
+          aria-label="Other charge amount"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <button type="submit" aria-label="Add this charge" className={`${buttonClass.secondary} py-2`} disabled={!ready}>
+          Add
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -928,6 +1012,19 @@ function Breakdown({ quote, settings }: { quote: Quote; settings: Settings }) {
           <span>Total</span>
           <span className="tabular-nums">{moneyRange(quote.total.low, quote.total.high)}</span>
         </li>
+        {quote.tax && (
+          <li className={`${row} border-t border-stone-200`}>
+            <span>
+              <span className="block text-stone-900">With {quote.tax.pct}% sales tax</span>
+              <span className="block text-xs text-stone-500">
+                {moneyRange(quote.tax.amount.low, quote.tax.amount.high)} tax, which isn&apos;t yours to keep
+              </span>
+            </span>
+            <span className="whitespace-nowrap tabular-nums">
+              {moneyRange(quote.total.low + quote.tax.amount.low, quote.total.high + quote.tax.amount.high)}
+            </span>
+          </li>
+        )}
         <li className={`${row} border-t border-stone-200 text-good`}>
           <span>
             <span className="block font-semibold">You keep about</span>
@@ -966,6 +1063,7 @@ const ABOVE_TAB_BAR = { bottom: "calc(max(env(safe-area-inset-bottom), 10px) + 5
 function SendQuote({
   quote,
   details,
+  onDetails,
   allowRange,
   build,
   caption,
@@ -973,13 +1071,14 @@ function SendQuote({
 }: {
   quote: Quote;
   details: JobDetails;
+  onDetails: (d: JobDetails) => void;
   /** Photo quotes can go out as a range; quick quotes are one price. */
   allowRange: boolean;
   /** The text for a style and price, given the quote after any discount and the discount %. */
   build: (style: QuoteStyle, price: number, offer: Quote, discountPct: number) => string;
   /** Under the price in the quick-quote bar. */
   caption?: string;
-  onSent: (sentPrice: number | null, total: Range) => void;
+  onSent: (sentPrice: number | null, total: Range, message: string) => void;
 }) {
   const [style, setStyle] = useState<QuoteStyle>(allowRange ? "range" : "single");
   const [price, setPrice] = useState<number | null>(null);
@@ -994,7 +1093,8 @@ function SendQuote({
   const singlePrice = price ?? offer.suggested;
   const generated = build(style, singlePrice, offer, pct);
   const message = edit?.base === generated ? edit.text : generated;
-  const sent = () => onSent(style === "single" ? singlePrice : null, offer.total);
+  const sent = () => onSent(style === "single" ? singlePrice : null, offer.total, message);
+  const withTax = (n: number) => money(n + (quote.tax ? taxOn(n, quote.tax.pct) : 0));
   const name = details.customerName.trim();
   const textLabel = name && details.customerPhone.trim() ? `Text quote to ${name}` : "Text the quote";
   const sendIcon = (
@@ -1015,7 +1115,8 @@ function SendQuote({
               label="Discount"
               suffix="%"
               value={discount}
-              format={(n) => (n > 0 ? String(n) : "")}
+              format={blankWhenZero}
+              parse={parseOptionalNumber}
               onChange={(n) => {
                 setDiscount(n);
                 setPrice(null);
@@ -1029,7 +1130,14 @@ function SendQuote({
               {pct}% off: {moneyRange(offer.total.low, offer.total.high)} instead of {moneyRange(quote.total.low, quote.total.high)}
             </p>
           )}
-          <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={8} />
+          <TextField
+            label="Earliest you can come"
+            placeholder="e.g. Tuesday between 1 and 3"
+            hint="Optional. Customers ask when right after how much."
+            value={details.availability}
+            onChange={(availability) => onDetails({ ...details, availability })}
+          />
+          <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={10} />
         </div>
       </Section>
 
@@ -1068,6 +1176,7 @@ function SendQuote({
         >
           <div className="min-w-0">
             <p className="font-display text-[38px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{money(singlePrice)}</p>
+            {quote.tax && <p className="mt-0.5 text-[13px] text-white/90">{withTax(singlePrice)} with tax</p>}
             {caption && <p className="mt-0.5 truncate text-[13px] text-white/90">{pct > 0 ? `${pct}% off. ${caption}` : caption}</p>}
           </div>
           <div className="flex shrink-0 gap-2">

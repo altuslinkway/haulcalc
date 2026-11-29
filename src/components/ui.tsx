@@ -227,6 +227,12 @@ function parseNumber(text: string): number | null {
   return text.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** For optional amounts shown blank when zero: clearing the box sets it back to zero. */
+export function parseOptionalNumber(text: string): number | null {
+  return text.trim() === "" ? 0 : parseNumber(text);
+}
+export const blankWhenZero = (n: number) => (n > 0 ? String(n) : "");
+
 export function Stepper({
   value,
   onChange,

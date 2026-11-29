@@ -36,8 +36,11 @@ const SCHEMA = `
     day date not null,
     count integer not null,
     primary key (key, day)
-  )
+  );
+  alter table haulcalc_usage enable row level security;
 `;
+// Row level security with no policies keeps the table out of Supabase's public
+// data API; this server's own database login is not affected.
 
 // Counts are only read on their own day. The two days of slack cover a
 // database whose clock isn't set to UTC.
