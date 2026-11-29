@@ -14,7 +14,7 @@ const LBS_PER_TON = 2000;
  */
 const INCLUDED_LBS_PER_CUBIC_YARD = 300;
 /** A learned or typed correction beyond this is a mistake, not a pattern. */
-const CALIBRATION_LIMITS = { min: -50, max: 200 };
+export const CALIBRATION_LIMITS = { min: -50, max: 200 };
 /** Fractions of a trailer this close to a boundary count as on it, so labels, prices and trips agree. */
 const EPS = 1e-3;
 /** Spread around what's visible in the photos, by how sure the AI is. */
@@ -165,7 +165,13 @@ export function rangeFactors(settings: Settings, estimate: JobEstimate): Range {
   };
 }
 
-export function computeQuote(settings: Settings, estimate: JobEstimate, details: JobDetails): Quote {
+export function computeQuote(
+  settings: Settings,
+  estimate: JobEstimate,
+  details: JobDetails,
+  /** What's been learned from this owner's own quotes about what they charge (see ownLearning.ts). */
+  own: { pricePct?: number } = {},
+): Quote {
   const { extras, costs } = settings;
   const warnings: string[] = [];
   const capacity = capacityOf(settings);
@@ -266,6 +272,20 @@ export function computeQuote(settings: Settings, estimate: JobEstimate, details:
     lines.push({ label: charge.label.trim() || "Other charge", detail: "Added by you", amount: fixed(round(charge.amount)) });
   }
 
+  // What this owner usually charges over (or under) the calculator. Not once
+  // they've set the size themselves: then the price is exactly their rate card.
+  const adjustmentPct = estimate.sizedByOwner
+    ? 0
+    : Math.min(CALIBRATION_LIMITS.max, Math.max(CALIBRATION_LIMITS.min, Math.round(own.pricePct || 0)));
+  if (adjustmentPct !== 0 && lines.length > 0) {
+    const on = (s: "low" | "high") => round((sum(lines, (l) => l.amount[s]) * adjustmentPct) / 100);
+    lines.push({
+      label: "Your usual adjustment",
+      detail: `${adjustmentPct > 0 ? "+" : ""}${adjustmentPct}%, learned from your own quotes`,
+      amount: { low: on("low"), high: on("high") },
+    });
+  }
+
   const subtotal = { low: roundTo5(sum(lines, (l) => l.amount.low)), high: roundTo5(sum(lines, (l) => l.amount.high)) };
   const minimumApplied = subtotal.low < settings.minimumCharge;
   const total = range(Math.max(subtotal.low, settings.minimumCharge), Math.max(subtotal.high, settings.minimumCharge));
@@ -327,6 +347,7 @@ export function computeQuote(settings: Settings, estimate: JobEstimate, details:
     lines,
     minimumApplied,
     total,
+    adjustmentPct,
     tax,
     suggested,
     costs: {

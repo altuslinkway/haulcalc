@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taxPct: 0,
   quoteNote: "",
 
-  learning: { shareData: true, useNetwork: true },
+  learning: { shareData: true, useNetwork: true, fromMyQuotes: true },
   calibrationPct: null,
 };
 

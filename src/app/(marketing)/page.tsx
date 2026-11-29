@@ -28,7 +28,7 @@ const steps = [
   },
   {
     title: "Check the price",
-    text: "You get a price range built from your load prices and flat-rate items. If the size looks off, tap 1/4, 1/2, 3/4 or Full and it reprices.",
+    text: "You get a price range built from your load prices and flat-rate items. If the size looks off, tap 1/4, 1/2, 3/4 or Full and it reprices. Would you charge something else? Type it in and it learns.",
   },
   {
     title: "Text it back",
@@ -40,6 +40,10 @@ const whatsInIt = [
   {
     title: "Your prices",
     text: "Four load prices, a minimum, and a flat price for anything you like: $50 for a TV, $170 for a fridge. Snap a photo of your rate card and they fill themselves in.",
+  },
+  {
+    title: "It learns how you price",
+    text: "Would you charge more than it says? Type your price and why. After a few quotes it starts where you'd price it, and your reasons are read with your next photos.",
   },
   {
     title: "A range that holds up",
@@ -65,10 +69,6 @@ const whatsInIt = [
     title: "Follow-ups, reminders and thank-yous",
     text: "Jobs shows when a quote has gone quiet and writes the follow-up. There's a reminder for the day before, and a thank-you with the total and your review link.",
   },
-  {
-    title: "It learns from your jobs",
-    text: "After a job, say whether the load ran bigger or smaller than quoted. That feedback corrects later estimates.",
-  },
 ];
 
 const questions = [
@@ -78,7 +78,7 @@ const questions = [
   },
   {
     q: "How accurate is it?",
-    a: "It's an estimate from photos, so treat it as a second opinion. Quotes come as a range that leaves room for what the pictures don't show, and you can fix the size in one tap. Always confirm the price on site before you start.",
+    a: "It's an estimate from photos, so treat it as a second opinion. Quotes come as a range that leaves room for what the pictures don't show, and you can fix the size in one tap. When you'd charge something different, say so: it adjusts to you after three quotes. Always confirm the price on site before you start.",
   },
   {
     q: "What does it cost?",
@@ -146,7 +146,7 @@ export default function HomePage() {
           </div>
           <Shot
             src={quoteShot}
-            alt="The HaulCalc quote screen: a price range of $705 to $810 for a garage cleanout, with buttons to change the load size and text the quote."
+            alt="The HaulCalc quote screen: a price range of $705 to $810 for a garage cleanout, with buttons to change the load size, a box for your own price, and a button to text the quote."
             preload
           />
         </section>

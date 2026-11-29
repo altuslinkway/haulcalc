@@ -43,6 +43,16 @@ export interface SavedJob {
   trailerCubicYards: number;
   /** Correction already in the quote, so a later rating can be read against what was shown. */
   calibrationPct: number;
+  /** What HaulCalc would have quoted from the AI's untouched estimate. */
+  aiPrice: number | null;
+  /** What the owner quoted, before any discount. */
+  ownerPrice: number | null;
+  /** The owner's short reason for pricing it differently. Stays on the phone, and goes to the AI with later photos. */
+  priceReason: string;
+  /** What this quote teaches about size: how much bigger the owner sized the load than the AI. */
+  ownSizePct: number | null;
+  /** What it teaches about price: how much more the owner charged than the calculator. */
+  ownPricePct: number | null;
   /** Whether this job's corrections went to the shared learning store. */
   shared: boolean;
   /** Rough costs worked out when quoting (middle of the range), for "what you kept". */
@@ -102,6 +112,11 @@ export function normalizeJob(saved: unknown): SavedJob | null {
     quotedCubicYards: num(j.quotedCubicYards),
     trailerCubicYards: num(j.trailerCubicYards, 1),
     calibrationPct: num(j.calibrationPct),
+    aiPrice: numOrNull(j.aiPrice),
+    ownerPrice: numOrNull(j.ownerPrice),
+    priceReason: str(j.priceReason),
+    ownSizePct: numOrNull(j.ownSizePct),
+    ownPricePct: numOrNull(j.ownPricePct),
     shared: Boolean(j.shared),
     estCosts: {
       dump: num(j.estCosts?.dump),

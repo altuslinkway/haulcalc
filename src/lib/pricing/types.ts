@@ -70,6 +70,8 @@ export interface Settings {
     shareData: boolean;
     /** Apply what's been learned from all owners' jobs. */
     useNetwork: boolean;
+    /** Learn from this owner's own quotes: how they size loads and what they charge. */
+    fromMyQuotes: boolean;
   };
 
   /**
@@ -169,6 +171,8 @@ export interface Quote {
   minimumApplied: boolean;
   /** Before sales tax. */
   total: Range;
+  /** The owner's usual adjustment in this price, learned from their own quotes. 0 when there's none. */
+  adjustmentPct: number;
   /** Sales tax on top of the total, when the owner charges it. */
   tax: { pct: number; amount: Range } | null;
   /** Midpoint rounded to $5: a single number to quote if the owner prefers. */

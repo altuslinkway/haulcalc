@@ -33,6 +33,10 @@ export default function PrivacyPage() {
         <ul>
           <li>The photos you add, shrunk on your phone first.</li>
           <li>Anything you type under &quot;What they said&quot;.</li>
+          <li>
+            Your short notes on why you priced recent jobs differently (&quot;heavier than it looks&quot;), with the two prices,
+            so the estimate can take them into account.
+          </li>
           <li>Your trailer size, the names of your flat-rate items and your list of items you won&apos;t take.</li>
         </ul>
         <p>

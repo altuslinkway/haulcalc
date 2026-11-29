@@ -450,13 +450,19 @@ function Learning({ settings, update }: { settings: Settings; update: Update }) 
           checked={settings.learning.useNetwork}
           onChange={(v) => update((s) => void (s.learning.useNetwork = v))}
         />
+        <Toggle
+          label="Learn from my own quotes"
+          hint="When you size or price a job differently, later quotes start closer to you. Your reasons are read with your next photos."
+          checked={settings.learning.fromMyQuotes}
+          onChange={(v) => update((s) => void (s.learning.fromMyQuotes = v))}
+        />
       </div>
       <div className="mt-2">
         {settings.calibrationPct === null ? (
           <p className="text-sm text-stone-600">
-            No correction of your own.{" "}
+            Want to fix the load-size correction yourself?{" "}
             <button type="button" className={`min-h-11 ${linkClass}`} onClick={() => update((s) => void (s.calibrationPct = 0))}>
-              Set my own
+              Set it myself
             </button>
           </p>
         ) : (
@@ -468,7 +474,7 @@ function Learning({ settings, update }: { settings: Settings; update: Update }) 
               parse={parseSigned}
               inputMode="text"
               onChange={(v) => update((s) => void (s.calibrationPct = v))}
-              hint="+10 means your jobs run 10% bigger than the AI guesses. Jobs suggests one once you've rated a few."
+              hint="+10 means your jobs run 10% bigger than the AI guesses. Clear it to go back to what's been learned."
             />
             <button type="button" className={`min-h-11 text-sm ${linkClass}`} onClick={() => update((s) => void (s.calibrationPct = null))}>
               Clear it

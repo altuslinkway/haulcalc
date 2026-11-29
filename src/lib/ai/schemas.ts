@@ -86,6 +86,8 @@ export const AnalyzeRequestSchema = z.object({
   trailer: z.object({ name: z.string().max(100), cubicYards: z.number() }),
   flatItems: z.array(z.object({ id: z.string().max(300), name: z.string().max(300) })).max(100),
   prohibitedItems: z.array(z.string().max(300)).max(200),
+  /** The owner's own notes on past jobs they priced differently, so the AI learns what they see. */
+  ownerNotes: z.array(z.string().max(400)).max(10).default([]),
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;

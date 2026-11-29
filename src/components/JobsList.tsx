@@ -21,7 +21,7 @@ import {
 } from "@/lib/jobs/jobs";
 import type { JobRating, LearnedModel } from "@/lib/learning/learn";
 import { categoryById } from "@/lib/pricing/categories";
-import { calibrate, MIN_JOBS_FOR_CALIBRATION } from "@/lib/pricing/calibration";
+import { learnFromOwnQuotes, MIN_QUOTES_TO_LEARN } from "@/lib/pricing/ownLearning";
 import {
   buildFollowUpMessage,
   buildOnTheWayMessage,
@@ -128,7 +128,7 @@ export function JobsList() {
       )}
       </div>
 
-      <YourAccuracy jobs={jobs} settings={settings} />
+      <YourLearning jobs={jobs} settings={settings} />
       <NetworkLearning settings={settings} />
 
       {finishingJob && <DoneSheet key={finishingJob.id} job={finishingJob} settings={settings} onClose={() => setFinishing(null)} />}
@@ -264,6 +264,11 @@ function JobCard({
           <p className="mt-0.5 line-clamp-2 text-sm text-stone-600">{job.summary}</p>
           <p className="mt-0.5 text-sm text-stone-500">{when}</p>
           {job.addedOnSite && <p className="mt-0.5 text-sm text-stone-600">Added on site: {job.addedOnSite}</p>}
+          {job.priceReason && job.aiPrice !== null && (
+            <p className="mt-0.5 text-sm text-stone-600">
+              HaulCalc said {money(job.aiPrice)}. Your note: {job.priceReason}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <p className="font-display text-lg leading-tight font-bold tabular-nums">{price}</p>
@@ -605,52 +610,46 @@ function PriceSheet({ job, settings, onClose }: { job: SavedJob; settings: Setti
   );
 }
 
-function YourAccuracy({ jobs, settings }: { jobs: SavedJob[]; settings: Settings }) {
-  const own = calibrate(
-    jobs
-      .filter((j) => j.source === "photos" && j.outcome?.won)
-      .map((j) => ({
-        aiCubicYards: j.aiCubicYards,
-        quotedCubicYards: j.quotedCubicYards,
-        calibrationPct: j.calibrationPct ?? 0,
-        actualCubicYards: j.outcome!.actualCubicYards,
-        rating: j.outcome!.rating,
-        dumpWeightLbs: j.outcome!.dumpWeightLbs,
-      })),
-  );
-  const current = settings.calibrationPct;
-  const setCalibration = (pct: number | null) => saveSettings({ ...settings, calibrationPct: pct });
-  if (own.jobs === 0 && current === null) return null;
+const signed = (n: number) => `${n > 0 ? "+" : ""}${n}`;
+
+/** What HaulCalc has picked up from the owner's own quotes, in plain words. */
+function YourLearning({ jobs, settings }: { jobs: SavedJob[]; settings: Settings }) {
+  const learned = learnFromOwnQuotes(jobs);
+  if (learned.quotes === 0 || !settings.learning.fromMyQuotes) return null;
+  const { sizePct, pricePct } = learned;
+  const found = [
+    sizePct ? `you size loads about ${Math.abs(sizePct)}% ${sizePct > 0 ? "bigger" : "smaller"} than the AI does` : "",
+    pricePct ? `you charge about ${Math.abs(pricePct)}% ${pricePct > 0 ? "more" : "less"} than the calculator` : "",
+  ].filter(Boolean);
 
   return (
-    <Section title="Your estimates">
-      {own.jobs > 0 && (
-        <div className="space-y-2 text-[15px] text-stone-700">
+    <Section title="Learning how you price">
+      <div className="space-y-2 text-[15px] text-stone-700">
+        {learned.quotes < MIN_QUOTES_TO_LEARN ? (
           <p>
-            {own.jobs} finished job{own.jobs > 1 ? "s" : ""} rated.
-            {own.suggestedPct === null
-              ? ` Rate ${MIN_JOBS_FOR_CALIBRATION - own.jobs} more to see a pattern.`
-              : own.suggestedPct === 0
-                ? " Your jobs have come in about as estimated."
-                : ` Your jobs have run about ${Math.abs(own.suggestedPct)}% ${own.suggestedPct > 0 ? "bigger" : "smaller"} than estimated.`}
+            {learned.quotes} of {MIN_QUOTES_TO_LEARN} photo quotes sent. After {MIN_QUOTES_TO_LEARN}, new quotes start where you&apos;d
+            price them.
           </p>
-          {own.suggestedPct !== null && own.suggestedPct !== current && (
-            <button type="button" className={`${buttonClass.primary} w-full`} onClick={() => setCalibration(own.suggestedPct)}>
-              Use my own {own.suggestedPct > 0 ? "+" : ""}
-              {own.suggestedPct}% correction
+        ) : found.length === 0 ? (
+          <p>From your last {learned.quotes} photo quotes, you price about where HaulCalc does, so nothing is adjusted.</p>
+        ) : (
+          <p>
+            From your last {learned.quotes} photo quotes, {found.join(" and ")}. New quotes start there.
+          </p>
+        )}
+        {settings.calibrationPct !== null && (
+          <p>
+            Load sizes use the {signed(settings.calibrationPct)}% correction you typed in My rates.{" "}
+            <button type="button" className={linkClass} onClick={() => saveSettings({ ...settings, calibrationPct: null })}>
+              Use what my quotes show instead
             </button>
-          )}
-        </div>
-      )}
-      {current !== null && (
-        <p className={`text-xs text-stone-500 ${own.jobs > 0 ? "mt-2" : ""}`}>
-          Applying your own {current > 0 ? "+" : ""}
-          {current}% correction to new quotes.{" "}
-          <button type="button" className={linkClass} onClick={() => setCalibration(null)}>
-            Use what all owners have learned instead
-          </button>
+          </p>
+        )}
+        <p className="text-xs text-stone-500">
+          It compares what it would have quoted with what you sent, and reads your reasons with your next photos. You can switch
+          this off under More settings in My rates.
         </p>
-      )}
+      </div>
     </Section>
   );
 }

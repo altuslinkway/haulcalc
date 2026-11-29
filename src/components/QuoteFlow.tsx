@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { MAX_PHOTOS } from "@/lib/ai/limits";
 import { postJson } from "@/lib/client/api";
 import { sendFeedback, toFeedbackLines } from "@/lib/client/feedback";
-import { saveJob, type SavedJob } from "@/lib/client/jobsStore";
+import { saveJob, useJobs, type SavedJob } from "@/lib/client/jobsStore";
 import { confirmPrices, usePricesConfirmed } from "@/lib/client/onboarding";
 import { preparePhoto, type Photo } from "@/lib/client/photos";
 import { saveSettings, useSettings } from "@/lib/client/settingsStore";
@@ -19,6 +19,15 @@ import {
   smsHref,
   type QuoteStyle,
 } from "@/lib/pricing/message";
+import {
+  learnFromOwnQuotes,
+  lessonsFrom,
+  MIN_QUOTES_TO_LEARN,
+  NOTHING_LEARNED,
+  ownerNotes,
+  pricingFor,
+  type OwnLearning,
+} from "@/lib/pricing/ownLearning";
 import { EMPTY_PICK, quickEstimate, quickSummary, type QuickPick } from "@/lib/pricing/quick";
 import type { JobDetails, JobEstimate, Quote, Range, Settings } from "@/lib/pricing/types";
 import { ItemsEditor } from "./ItemsEditor";
@@ -51,7 +60,12 @@ const newId = () => crypto.randomUUID();
 const mid = (r: { low: number; high: number }) => Math.round((r.low + r.high) / 2);
 
 /** The parts of a saved job that are the same however it was priced. */
-function jobBase(details: JobDetails, quote: Quote, total: Range, message: string): Omit<SavedJob, "id" | "summary" | "source" | "sentPrice" | "aiCubicYards" | "quotedCubicYards" | "calibrationPct" | "shared" | "trailerCubicYards"> {
+function jobBase(
+  details: JobDetails,
+  quote: Quote,
+  total: Range,
+  message: string,
+): Omit<SavedJob, "id" | "summary" | "source" | "sentPrice" | "aiCubicYards" | "quotedCubicYards" | "calibrationPct" | "shared" | "trailerCubicYards"> {
   return {
     createdAt: new Date().toISOString(),
     customerName: details.customerName.trim(),
@@ -65,6 +79,11 @@ function jobBase(details: JobDetails, quote: Quote, total: Range, message: strin
     message,
     followedUpAt: null,
     addedOnSite: "",
+    aiPrice: null,
+    ownerPrice: null,
+    priceReason: "",
+    ownSizePct: null,
+    ownPricePct: null,
     doneAt: null,
     finalPrice: null,
     paidWith: null,
@@ -92,10 +111,25 @@ export function QuoteFlow() {
   const fileInput = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
+  // What HaulCalc has learned from this owner's own quotes: how they size loads and what they charge.
+  const jobs = useJobs();
+  const learned = useMemo(() => (settings.learning.fromMyQuotes ? learnFromOwnQuotes(jobs) : NOTHING_LEARNED), [settings, jobs]);
+  // The owner's own price, typed over HaulCalc's. It lasts until the quote under it changes.
+  const [own, setOwn] = useState<{ base: number; value: number } | null>(null);
+  const [priceReason, setPriceReason] = useState("");
+
+  const quotePricing = useMemo(() => (estimate ? pricingFor(settings, estimate, learned) : null), [settings, estimate, learned]);
   const quote = useMemo(
-    () => (estimate ? computeQuote(settings, estimate, details) : null),
-    [settings, estimate, details],
+    () => (estimate && quotePricing ? computeQuote(quotePricing.settings, estimate, details, { pricePct: quotePricing.pricePct }) : null),
+    [quotePricing, estimate, details],
   );
+  /** What HaulCalc quotes from the AI's untouched estimate: the number the owner's price is shown against. */
+  const aiQuote = useMemo(() => {
+    if (!aiEstimate) return null;
+    const p = pricingFor(settings, aiEstimate, learned);
+    return computeQuote(p.settings, aiEstimate, details, { pricePct: p.pricePct });
+  }, [settings, learned, aiEstimate, details]);
+  const ownPrice = quote && own && own.base === quote.suggested && own.value !== quote.suggested ? own.value : null;
   const quick = useMemo(() => {
     const e = quickEstimate(settings, pick);
     return { estimate: e, quote: computeQuote(settings, e, details), what: quickSummary(settings, pick, details.extraCharges) };
@@ -133,7 +167,10 @@ export function QuoteFlow() {
         },
         flatItems: settings.flatItems.map(({ id, name }) => ({ id, name })),
         prohibitedItems: settings.prohibitedItems,
+        ownerNotes: ownerNotes(jobs),
       });
+      setOwn(null);
+      setPriceReason("");
       setEstimate(res.estimate);
       setAiEstimate(res.estimate);
       setQuoteId(newId());
@@ -154,6 +191,8 @@ export function QuoteFlow() {
     setEstimate(null);
     setAiEstimate(null);
     setPick(EMPTY_PICK);
+    setOwn(null);
+    setPriceReason("");
     quickId.current = null;
     setError(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -161,9 +200,12 @@ export function QuoteFlow() {
 
   /** Save the sent quote to Jobs and, if the owner shares data, send the AI's guess next to their corrections. */
   function recordSent(sentPrice: number | null, total: Range, message: string) {
-    if (!estimate || !quote || !aiEstimate) return;
+    if (!estimate || !quote || !quotePricing || !aiEstimate || !aiQuote) return;
     const totalCy = (e: JobEstimate) => e.lines.reduce((s, l) => s + l.cubicYards, 0);
     const shared = settings.learning.shareData;
+    // The lesson in this quote: what the owner charged against what HaulCalc would have.
+    const ownerPrice = ownPrice ?? quote.suggested;
+    const lessons = lessonsFrom({ settings, aiEstimate, estimate, details, quote, quoteSettings: quotePricing.settings, ownPrice });
     saveJob({
       ...jobBase(details, quote, total, message),
       id: quoteId,
@@ -175,6 +217,11 @@ export function QuoteFlow() {
       trailerCubicYards: capacityOf(settings),
       calibrationPct: quote.volume.calibrationPct,
       shared,
+      aiPrice: aiQuote.suggested,
+      ownerPrice,
+      priceReason: ownerPrice !== aiQuote.suggested ? priceReason.trim() : "",
+      ownSizePct: lessons.sizePct,
+      ownPricePct: lessons.pricePct,
     });
     if (shared) {
       sendFeedback({
@@ -394,6 +441,16 @@ export function QuoteFlow() {
                 demo={demo}
                 onChange={setEstimate}
               />
+              <YourPrice
+                suggested={quote.suggested}
+                aiSuggested={aiQuote?.suggested ?? quote.suggested}
+                ownPrice={ownPrice}
+                onPrice={(value) => setOwn(value === null ? null : { base: quote.suggested, value })}
+                reason={priceReason}
+                onReason={setPriceReason}
+                learned={learned}
+                learning={settings.learning.fromMyQuotes}
+              />
               {quote.warnings.length > 0 && <Warnings warnings={quote.warnings} />}
               <WhatWeSaw estimate={estimate} />
               <ItemsEditor
@@ -413,7 +470,7 @@ export function QuoteFlow() {
               <Breakdown quote={quote} settings={settings} />
               <SendQuote
                 key={quoteId}
-                quote={quote}
+                quote={ownPrice !== null ? { ...quote, total: { low: ownPrice, high: ownPrice }, suggested: ownPrice } : quote}
                 details={details}
                 onDetails={setDetails}
                 allowRange
@@ -758,6 +815,7 @@ function PriceHero({
         } past jobs`
       : "",
     quote.minimumApplied ? "Raised to your minimum charge" : "",
+    quote.adjustmentPct !== 0 ? `Includes your usual ${quote.adjustmentPct > 0 ? "+" : ""}${quote.adjustmentPct}%` : "",
     quote.tax ? `Plus ${quote.tax.pct}% sales tax` : "",
   ].filter(Boolean);
 
@@ -824,6 +882,64 @@ function PriceHero({
 }
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
+
+/**
+ * The owner's own number, right under HaulCalc's. Typing a different price
+ * and a short reason is how HaulCalc learns how this owner prices.
+ */
+function YourPrice({
+  suggested,
+  aiSuggested,
+  ownPrice,
+  onPrice,
+  reason,
+  onReason,
+  learned,
+  learning,
+}: {
+  /** HaulCalc's price for the job as it stands, after any edits to sizes and items. */
+  suggested: number;
+  /** HaulCalc's price from the AI's untouched estimate. */
+  aiSuggested: number;
+  ownPrice: number | null;
+  onPrice: (price: number | null) => void;
+  reason: string;
+  onReason: (reason: string) => void;
+  learned: OwnLearning;
+  /** Off when the owner has switched learning from their own quotes off. */
+  learning: boolean;
+}) {
+  const price = ownPrice ?? suggested;
+  const changed = price !== aiSuggested;
+  const status = !learning
+    ? ""
+    : learned.quotes < MIN_QUOTES_TO_LEARN
+      ? `HaulCalc starts adjusting to you after ${MIN_QUOTES_TO_LEARN} photo quotes. ${learned.quotes} sent so far.`
+      : `This price already allows for how you priced your last ${learned.quotes} photo quotes.`;
+
+  return (
+    <Section title="Would you charge something else?" subtitle="Type your price and why. HaulCalc learns how you price and starts closer next time.">
+      <div className="space-y-3">
+        <NumberField big label="Your price" prefix="$" value={price} onChange={onPrice} inputMode="numeric" />
+        {changed && (
+          <TextField
+            label="Why the change?"
+            placeholder="e.g. heavier than it looks, tight stairs"
+            hint={`HaulCalc's own estimate was ${money(aiSuggested)}. Your reason is read with your next photos.`}
+            value={reason}
+            onChange={onReason}
+          />
+        )}
+        {ownPrice !== null && (
+          <button type="button" className={`${linkClass} min-h-11 text-[15px]`} onClick={() => onPrice(null)}>
+            Go back to {money(suggested)}
+          </button>
+        )}
+        {status && <p className="text-xs text-stone-500">{status}</p>}
+      </div>
+    </Section>
+  );
+}
 
 function Warnings({ warnings }: { warnings: string[] }) {
   return (
@@ -922,6 +1038,7 @@ function ExtraCharges({ details, onChange }: { details: JobDetails; onChange: (d
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const charges = details.extraCharges;
+  const [open, setOpen] = useState(charges.length > 0);
   const dollars = Number(amount.replace(/[$,\s]/g, ""));
   const ready = label.trim() !== "" && amount.trim() !== "" && Number.isFinite(dollars) && dollars > 0;
   const add = () => {
@@ -930,6 +1047,14 @@ function ExtraCharges({ details, onChange }: { details: JobDetails; onChange: (d
     setLabel("");
     setAmount("");
   };
+
+  if (!open && charges.length === 0) {
+    return (
+      <button type="button" className={`${linkClass} min-h-11 text-left text-[15px]`} onClick={() => setOpen(true)}>
+        Add a charge just for this job
+      </button>
+    );
+  }
 
   return (
     <div>
@@ -1083,6 +1208,8 @@ function SendQuote({
   const [style, setStyle] = useState<QuoteStyle>(allowRange ? "range" : "single");
   const [price, setPrice] = useState<number | null>(null);
   const [discount, setDiscount] = useState(0);
+  // The optional extras stay out of the way until asked for.
+  const [more, setMore] = useState(() => details.availability.trim() !== "");
   // Hand edits stick until the generated message changes underneath them.
   const [edit, setEdit] = useState<{ base: string; text: string } | null>(null);
 
@@ -1090,7 +1217,9 @@ function SendQuote({
   const cut = (n: number) => Math.round(n * (1 - pct / 100));
   const offer: Quote =
     pct > 0 ? { ...quote, total: { low: cut(quote.total.low), high: cut(quote.total.high) }, suggested: cut(quote.suggested) } : quote;
-  const singlePrice = price ?? offer.suggested;
+  // A photo quote's own price is set under the price block; a quick quote's is typed here.
+  const singlePrice = allowRange ? offer.suggested : (price ?? offer.suggested);
+  const hasRange = offer.total.low !== offer.total.high;
   const generated = build(style, singlePrice, offer, pct);
   const message = edit?.base === generated ? edit.text : generated;
   const sent = () => onSent(style === "single" ? singlePrice : null, offer.total, message);
@@ -1107,36 +1236,38 @@ function SendQuote({
     <>
       <Section title="The message" subtitle="Edit anything before sending. Sent quotes are saved under Jobs.">
         <div className="space-y-3">
-          <div className={`grid gap-3 ${style === "single" ? "grid-cols-[1fr_7.5rem]" : "grid-cols-1"}`}>
-            {style === "single" && (
-              <NumberField label="Price to quote" prefix="$" value={singlePrice} onChange={setPrice} inputMode="numeric" />
-            )}
-            <NumberField
-              label="Discount"
-              suffix="%"
-              value={discount}
-              format={blankWhenZero}
-              parse={parseOptionalNumber}
-              onChange={(n) => {
-                setDiscount(n);
-                setPrice(null);
-              }}
-              inputMode="numeric"
-              hint={style === "single" ? undefined : "Optional, like 10% for a repeat customer"}
-            />
-          </div>
+          {!allowRange && <NumberField label="Price to quote" prefix="$" value={singlePrice} onChange={setPrice} inputMode="numeric" />}
+          {more ? (
+            <div className="grid grid-cols-[6.5rem_1fr] gap-3">
+              <NumberField
+                label="Discount"
+                suffix="%"
+                value={discount}
+                format={blankWhenZero}
+                parse={parseOptionalNumber}
+                onChange={(n) => {
+                  setDiscount(n);
+                  setPrice(null);
+                }}
+                inputMode="numeric"
+              />
+              <TextField
+                label="Earliest you can come"
+                placeholder="e.g. Tuesday between 1 and 3"
+                value={details.availability}
+                onChange={(availability) => onDetails({ ...details, availability })}
+              />
+            </div>
+          ) : (
+            <button type="button" className={`${linkClass} min-h-11 text-left text-[15px]`} onClick={() => setMore(true)}>
+              Add a discount or when you can come
+            </button>
+          )}
           {pct > 0 && (
             <p className="rounded-md bg-accent-soft px-3 py-2 text-[15px] text-accent-deep">
               {pct}% off: {moneyRange(offer.total.low, offer.total.high)} instead of {moneyRange(quote.total.low, quote.total.high)}
             </p>
           )}
-          <TextField
-            label="Earliest you can come"
-            placeholder="e.g. Tuesday between 1 and 3"
-            hint="Optional. Customers ask when right after how much."
-            value={details.availability}
-            onChange={(availability) => onDetails({ ...details, availability })}
-          />
           <TextArea label="Message" value={message} onChange={(text) => setEdit({ base: generated, text })} rows={10} />
         </div>
       </Section>
@@ -1146,15 +1277,17 @@ function SendQuote({
           className="sticky z-10 -mx-4 space-y-2 border-t border-stone-300 bg-white px-4 py-3 shadow-[0_-6px_16px_rgba(20,23,28,0.08)]"
           style={ABOVE_TAB_BAR}
         >
-          <Segmented
-            label="Quote style"
-            value={style}
-            onChange={setStyle}
-            options={[
-              { value: "range", label: "Send the range" },
-              { value: "single", label: "Send one price" },
-            ]}
-          />
+          {hasRange && (
+            <Segmented
+              label="Quote style"
+              value={style}
+              onChange={setStyle}
+              options={[
+                { value: "range", label: "Send the range" },
+                { value: "single", label: "Send one price" },
+              ]}
+            />
+          )}
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <a className={`${buttonClass.primary} min-h-14 text-lg`} href={smsHref(details.customerPhone, message)} onClick={sent}>
               {sendIcon}

@@ -38,7 +38,17 @@ Built for weekend haulers, not a CRM: each sent quote is a card that moves **Quo
 
 ## How estimates improve over time
 
-The AI model itself isn't retrained. What improves is what HaulCalc tells it and how HaulCalc corrects its numbers, using feedback from every owner:
+The AI model itself isn't retrained. What improves is what HaulCalc tells it and how HaulCalc corrects its numbers.
+
+**From your own quotes** (`src/lib/pricing/ownLearning.ts`). Under every photo quote is "Would you charge something else?": type your price and a short reason. Each sent quote records two lessons, kept apart so neither distorts the other:
+
+- **Price:** your price against the calculator's for the job as sized ($2,500 against $2,000 is +25%). After three photo quotes, new quotes carry the middle of your last ten as a "Your usual adjustment" line.
+- **Size:** if you tapped a load size or edited the items, how much bigger or smaller you made the load than the AI did. Later loads are sized that way, on top of what all owners have taught it. A finished job's "bigger" or "smaller" rating moves that job's size lesson too.
+- **Your reasons** ("heavier than it looks", "tight stairs") stay on your phone and are sent to the AI with your next photos, so it sizes with them in mind.
+
+Sending a quote as it stands confirms what's been learned; changing it again moves it. A size you pick yourself is always priced at exactly your rate card. All of this lives on the phone, needs no database, and can be switched off under My rates → More settings → Getting smarter.
+
+**From every owner:**
 
 - **Corrections when quoting.** Every line the AI returns is tagged with an item type from a fixed list (`src/lib/pricing/categories.ts`). When an owner changes a size and sends the quote, the AI's guess and the owner's number are recorded side by side.
 - **One tap after the job.** On the Jobs page, each sent quote asks "How did the job compare to the estimate?" (much smaller … much bigger).
@@ -46,7 +56,6 @@ The AI model itself isn't retrained. What improves is what HaulCalc tells it and
 - **Feeding it back:**
   - Learned item sizes (e.g. "sectional: about 4.2 yd³ each, confirmed by 9 owners") are added to the AI's instructions on every quote.
   - A whole-job correction for each kind of job (single items, one room, multi-room cleanouts) adjusts the price range. Quotes show it ("+8% learned from all owners' past jobs").
-- **Each owner's own correction.** Jobs also shows how an owner's own jobs compare. They can apply their own correction instead of the shared one.
 - **Privacy.** Only item types, sizes, weights and ratings are shared. Never photos, descriptions, names, addresses or prices. Owners can switch sharing off, or stop using shared learning, under My rates → Getting smarter.
 
 To turn shared learning on, set `DATABASE_URL` to any Postgres database (on Vercel: Storage → create a Postgres/Neon database, and it sets the variable for you). The table is created automatically. Without it, everything still works and learning stays on each device.
